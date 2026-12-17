@@ -2,7 +2,7 @@ name: Compilar APK Cuadernillo
 
 on:
   push:
-    branches: [main]
+    branches: [main, cuadernillo]
     paths:
       - 'cuadernillo/**'
       - 'cuadernillo-android/**'
