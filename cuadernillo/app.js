@@ -1,7 +1,7 @@
 /* Cuadernillo de apuntes v4 · vanilla JS, offline-first, Supabase por usuario */
 (() => {
 "use strict";
-const VERSION = "4.0.2";
+const VERSION = "4.1.0";
 const CFG = window.CUAD_CONFIG || {};
 const LS = { state:"cuad_state_v4", session:"cuad_session_v4", prefs:"cuad_prefs_v4",
              legacy:"libreta_auditoria_v1", legacyCfg:"cuadernillo_sync_cfg", legacyHap:"cuadernillo_hap" };
@@ -351,7 +351,30 @@ function authLost() {
   setSync("local", "La sesión venció: entra de nuevo en Ajustes");
 }
 
-const auth = { email: "", sent: false, busy: false };
+const auth = { email: "", sent: false, busy: false, key: (lsGet(LS.legacyCfg, null) || {}).code || "" };
+const KEY_DOMAIN = "@sync.cuadernillo.app";
+const keyMode = () => !!(session && session.user && String(session.user.email || "").endsWith(KEY_DOMAIN));
+async function sha256hex(t) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); }
+async function keyCreds(k) { return { email: (await sha256hex("cuad-email:" + k)).slice(0, 32) + KEY_DOMAIN, password: await sha256hex("cuad-pass:" + k) }; }
+async function loginWithKey() {
+  const k = ($("#auKey")?.value || auth.key).trim();
+  if (k.length < 6) { toast("La clave necesita al menos 6 caracteres"); return; }
+  auth.key = k; auth.busy = true; renderSettings();
+  try {
+    const c = await keyCreds(k);
+    let j;
+    try { j = await authReq("token?grant_type=password", c); }
+    catch (e) {
+      if (e.status !== 400) throw e;
+      const r = await fetch(sbUrl() + "/functions/v1/cuad-cuenta", { method: "POST", headers: { apikey: sbKey(), "Content-Type": "application/json" }, body: JSON.stringify(c) });
+      if (!r.ok) { let m = "HTTP " + r.status; try { m = (await r.json()).error || m; } catch (x) {} throw new Error(m); }
+      j = await authReq("token?grant_type=password", c);
+    }
+    saveSession(j); buzz("ok");
+    await afterLogin();
+  } catch (e) { toast("No se pudo conectar: " + e.message); }
+  finally { auth.busy = false; if (sheetKind === "settings") renderSettings(); }
+}
 async function sendCode() {
   const email = ($("#auEmail")?.value || auth.email).trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast("Escribe un correo válido"); return; }
@@ -409,7 +432,7 @@ async function afterLogin() {
     for (const i of Object.values(S.items)) S.dirty[i.id] = "item";
     S.cursor = null; S.owner = u; persist();
   }
-  toast("Sesión iniciada: " + session.user.email);
+  toast(keyMode() ? "Conectado con tu clave de sincronización" : "Sesión iniciada: " + session.user.email);
   await sync({ quiet: false });
   if (sheetKind === "settings") renderSettings();
 }
@@ -1125,15 +1148,20 @@ function renderSettings() {
   const hours = Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${+prefs.pushHour === h ? "selected" : ""}>${pad(h)}:00</option>`).join("");
   let acc;
   if (!cloudReady()) acc = `<p class="warn">Falta la conexión a Supabase. Abre "Conexión avanzada" o completa config.js.</p>`;
-  else if (!signedIn()) acc = `<p class="hint">Entra con tu correo para sincronizar tu PC, tu Xiaomi y tu iPhone. Usa el mismo correo en todos.</p>
+  else if (!signedIn()) acc = `<p class="hint">Escribe tu clave de sincronización. Usa la misma en tu PC, tu Xiaomi y tu iPhone: con ella ves los mismos datos en los tres.</p>
+    <label class="fl" for="auKey">Clave de sincronización</label>
+    <input class="fi" id="auKey" value="${esc(auth.key)}" placeholder="Escribe tu clave" autocomplete="off" autocapitalize="off" spellcheck="false" style="font-family:var(--mono)">
+    <div class="btns"><button class="btn am" data-a="au-key" ${auth.busy ? "disabled" : ""}>${auth.busy ? "Conectando…" : "Conectar"}</button></div>
+    <p class="hint">Quien conozca la clave puede ver tus datos. Usa una de 10 caracteres o más, con letras y números, y no la compartas.</p>
+    <details><summary>Entrar con correo</summary>
     <label class="fl" for="auEmail">Correo</label>
     <input class="fi" id="auEmail" type="email" inputmode="email" autocomplete="email" placeholder="tu@correo.com" value="${esc(auth.email)}">
     ${auth.sent ? `<label class="fl" for="auCode">Código o enlace del correo</label>
       <input class="fi" id="auCode" autocomplete="one-time-code" placeholder="123456 o pega el enlace" spellcheck="false" autocapitalize="off" style="font-family:var(--mono)">
       <div class="btns"><button class="btn am" data-a="au-verify" ${auth.busy ? "disabled" : ""}>Entrar</button><button class="btn gh" data-a="au-send" ${auth.busy ? "disabled" : ""}>Enviar otro código</button></div>
       <p class="hint">Si el correo no trae código: mantén presionado <b>Sign in</b>, elige <b>Copiar dirección del enlace</b> y pégalo aquí. No lo abras: el enlace sirve una sola vez.</p>`
-    : `<div class="btns"><button class="btn am" data-a="au-send" ${auth.busy ? "disabled" : ""}>${auth.busy ? "Enviando…" : "Enviar código"}</button></div>`}`;
-  else acc = `<div class="acct"><span class="dot ${sync$.st}"></span><div style="min-width:0"><b>${esc(session.user.email)}</b><small id="setSyncMsg">${esc(sync$.msg)}</small></div></div>
+    : `<div class="btns"><button class="btn am" data-a="au-send" ${auth.busy ? "disabled" : ""}>${auth.busy ? "Enviando…" : "Enviar código"}</button></div>`}</details>`;
+  else acc = `<div class="acct"><span class="dot ${sync$.st}"></span><div style="min-width:0"><b>${keyMode() ? "Clave de sincronización" : esc(session.user.email)}</b><small id="setSyncMsg">${esc(sync$.msg)}</small></div></div>
     <div class="btns"><button class="btn am sm" data-a="sync-now">Sincronizar ahora</button><button class="btn gh sm" data-a="au-out">Cerrar sesión</button></div>`;
   const iosHint = isIOS && !isStandalone();
   $("#sheet").innerHTML = `<div class="sh-h"><h3>Ajustes</h3><button class="x" data-a="close-sheet" aria-label="Cerrar">×</button></div>
@@ -1204,6 +1232,7 @@ document.addEventListener("click", async e => {
     case "settings": openSheet("settings", renderSettings); break;
     case "close-sheet": closeSheet(); break;
     case "lb-close": $("#lightbox").classList.remove("open"); break;
+    case "au-key": loginWithKey(); break;
     case "au-send": sendCode(); break;
     case "au-verify": verifyCode(); break;
     case "au-out": signOut(); break;
