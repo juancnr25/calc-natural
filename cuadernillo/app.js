@@ -1,7 +1,7 @@
 /* Cuadernillo de apuntes v4 · vanilla JS, offline-first, Supabase por usuario */
 (() => {
 "use strict";
-const VERSION = "4.0.1";
+const VERSION = "4.0.2";
 const CFG = window.CUAD_CONFIG || {};
 const LS = { state:"cuad_state_v4", session:"cuad_session_v4", prefs:"cuad_prefs_v4",
              legacy:"libreta_auditoria_v1", legacyCfg:"cuadernillo_sync_cfg", legacyHap:"cuadernillo_hap" };
@@ -364,15 +364,27 @@ async function sendCode() {
     toast(/rate|seconds|limit/i.test(e.message) ? "Espera un momento antes de pedir otro código" : "No se pudo enviar: " + e.message);
   } finally { auth.busy = false; renderSettings(); }
 }
+function parseMagicLink(raw) { // acepta el enlace "Sign in" del correo pegado tal cual
+  try {
+    let u = new URL(raw.trim());
+    if (/google\./.test(u.hostname) && u.searchParams.get("q")) u = new URL(u.searchParams.get("q"));
+    const tk = u.searchParams.get("token");
+    if (!tk) return null;
+    return { token_hash: tk, type: u.searchParams.get("type") || "magiclink" };
+  } catch (e) { return null; }
+}
 async function verifyCode() {
-  const code = ($("#auCode")?.value || "").replace(/\D/g, "");
-  if (code.length < 6) { toast("El código tiene al menos 6 dígitos"); return; }
+  const raw = ($("#auCode")?.value || "").trim();
+  const link = /^https?:\/\//i.test(raw) ? parseMagicLink(raw) : null;
+  const code = raw.replace(/\D/g, "");
+  if (!link && code.length < 6) { toast("Escribe el código o pega el enlace del correo"); return; }
   auth.busy = true; renderSettings();
   try {
-    const j = await authReq("verify", { type: "email", email: auth.email, token: code });
+    const j = link ? await authReq("verify", { type: link.type, token_hash: link.token_hash }).catch(() => authReq("verify", { type: "email", token_hash: link.token_hash }))
+                   : await authReq("verify", { type: "email", email: auth.email, token: code });
     saveSession(j); auth.sent = false; buzz("ok");
     await afterLogin();
-  } catch (e) { toast("Código no válido o vencido"); }
+  } catch (e) { toast(link ? "Ese enlace ya se usó o venció. Pide uno nuevo." : "Código no válido o vencido"); }
   finally { auth.busy = false; if (sheetKind === "settings") renderSettings(); }
 }
 async function loginFromHash() { // por si tocas el enlace del correo en lugar de escribir el código
@@ -1116,10 +1128,10 @@ function renderSettings() {
   else if (!signedIn()) acc = `<p class="hint">Entra con tu correo para sincronizar tu PC, tu Xiaomi y tu iPhone. Usa el mismo correo en todos.</p>
     <label class="fl" for="auEmail">Correo</label>
     <input class="fi" id="auEmail" type="email" inputmode="email" autocomplete="email" placeholder="tu@correo.com" value="${esc(auth.email)}">
-    ${auth.sent ? `<label class="fl" for="auCode">Código que llegó al correo</label>
-      <input class="fi" id="auCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456" style="font:700 22px var(--mono);letter-spacing:.3em">
+    ${auth.sent ? `<label class="fl" for="auCode">Código o enlace del correo</label>
+      <input class="fi" id="auCode" autocomplete="one-time-code" placeholder="123456 o pega el enlace" spellcheck="false" autocapitalize="off" style="font-family:var(--mono)">
       <div class="btns"><button class="btn am" data-a="au-verify" ${auth.busy ? "disabled" : ""}>Entrar</button><button class="btn gh" data-a="au-send" ${auth.busy ? "disabled" : ""}>Enviar otro código</button></div>
-      <p class="hint">Revisa también la carpeta de spam. El código vence en una hora.</p>`
+      <p class="hint">Si el correo no trae código: mantén presionado <b>Sign in</b>, elige <b>Copiar dirección del enlace</b> y pégalo aquí. No lo abras: el enlace sirve una sola vez.</p>`
     : `<div class="btns"><button class="btn am" data-a="au-send" ${auth.busy ? "disabled" : ""}>${auth.busy ? "Enviando…" : "Enviar código"}</button></div>`}`;
   else acc = `<div class="acct"><span class="dot ${sync$.st}"></span><div style="min-width:0"><b>${esc(session.user.email)}</b><small id="setSyncMsg">${esc(sync$.msg)}</small></div></div>
     <div class="btns"><button class="btn am sm" data-a="sync-now">Sincronizar ahora</button><button class="btn gh sm" data-a="au-out">Cerrar sesión</button></div>`;
