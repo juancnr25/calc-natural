@@ -1,0 +1,35 @@
+name: Mantener Supabase activo
+
+# Supabase gratuito pausa el proyecto tras 7 días sin actividad externa.
+# Este trabajo lo visita todos los días a las 08:23 de Lima.
+on:
+  schedule:
+    - cron: '23 13 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Visitar el proyecto CUADERNILL
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /tmp/r.txt -w "%{http_code}" -X POST \
+              "https://uomjdvqhdnfpgaprzsra.supabase.co/rest/v1/rpc/cuad_keepalive" \
+              -H "apikey: sb_publishable_-cU2-kyYDaLloCvWf2x-Fw_ycf4RanI" \
+              -H "Content-Type: application/json" -d '{}')
+            echo "Intento $i: HTTP $code $(cat /tmp/r.txt)"
+            [ "$code" = "200" ] && exit 0
+            sleep 20
+          done
+          echo "Supabase no respondió: revisa si el proyecto está pausado en supabase.com"
+          exit 1
+
+      - name: Evitar que GitHub desactive este horario por inactividad
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/supabase-keepalive.yml/enable"
