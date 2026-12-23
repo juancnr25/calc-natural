@@ -1,5 +1,5 @@
 /* Cuadernillo de apuntes · Service Worker v4 */
-const CACHE = "cuadernillo-v4.3.0";
+const CACHE = "cuadernillo-v4.3.1";
 const FONTS = "cuadernillo-fonts";
 const ASSETS = ["./", "./index.html", "./app.js", "./guia.js", "./config.js", "./xlsx.full.min.js", "./manifest.webmanifest",
   "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./apple-touch-icon.png"];

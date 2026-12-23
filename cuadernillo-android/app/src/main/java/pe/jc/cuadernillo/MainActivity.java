@@ -243,6 +243,20 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** Abre una app instalada; si no está en el celular, abre su página en el navegador. */
+        @JavascriptInterface
+        public void openApp(final String pkg, final String url) {
+            runOnUiThread(() -> {
+                Intent app = getPackageManager().getLaunchIntentForPackage(pkg);
+                if (app != null) {
+                    try { startActivity(app); return; } catch (Exception ignored) { }
+                }
+                toast("No encontré la app instalada: abro la página");
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
+                catch (Exception e) { toast("No se pudo abrir: " + e.getMessage()); }
+            });
+        }
+
         @JavascriptInterface
         public void updateItems(String json) {
             prefs().edit().putString("items", json).apply();

@@ -1,7 +1,7 @@
 /* Cuadernillo de apuntes v4 · vanilla JS, offline-first, Supabase por usuario */
 (() => {
 "use strict";
-const VERSION = "4.3.0";
+const VERSION = "4.3.1";
 const CFG = window.CUAD_CONFIG || {};
 const LS = { state:"cuad_state_v4", session:"cuad_session_v4", prefs:"cuad_prefs_v4",
              legacy:"libreta_auditoria_v1", legacyCfg:"cuadernillo_sync_cfg", legacyHap:"cuadernillo_hap" };
@@ -875,6 +875,8 @@ function renderKpi() {
 /* ---- turno 21x21 ----
    Todo se guarda como actividades normales en el cuaderno "Turno 21x21" con ids fijos por fecha:
    así se sincroniza con el mismo motor y dos equipos nunca duplican el registro de un día. */
+// En el APK se abre la app instalada; en iPhone y PC, la página.
+const EMPLEOS = { pkg: "com.juancnr25.empleos", url: "https://juancnr25.github.io/Mirador-Satelital/empleos/" };
 const TNB = "turno21", TCFG = "turno-cfg", FASE = 21, REC_MAX = 180;
 const BLOQUES = [["est", "Estudiar", "una lección de tu programa", 4], ["pos", "Postular", "30 min: revisar ofertas y cerrar una brecha", 2],
   ["eje", "Ejercicio", "la rutina que te toca hoy", 4], ["fam", "Tiempo con los míos", "sin pantallas", 5]];
@@ -935,7 +937,7 @@ function renderTurno() {
   } else {
     const lun = monday(t);
     h += gEstudioCard() + gEjercicioCard(false) + `<div class="card c-half"><h4>Bloques de hoy</h4><div class="subs">${BLOQUES.map(([k, n, s]) => { const on = !!tItem(`turno-b-${t}-${k}`)?.done;
-      return `<div class="sub ${on ? "d" : ""}"><button class="chk" data-a="t-bloque" data-k="${k}" aria-label="${n}" aria-pressed="${on}">${I.check}</button><span class="st">${n}<small class="t-sm">${s}</small></span></div>`; }).join("")}</div><div class="btns"><a class="btn gh sm" href="https://juancnr25.github.io/Mirador-Satelital/empleos/" target="_blank" rel="noopener">Abrir Empleos JC ↗</a></div></div>
+      return `<div class="sub ${on ? "d" : ""}"><button class="chk" data-a="t-bloque" data-k="${k}" aria-label="${n}" aria-pressed="${on}">${I.check}</button><span class="st">${n}<small class="t-sm">${s}</small></span></div>`; }).join("")}</div><div class="btns">${NATIVE?.openApp ? `<button class="btn gh sm" data-a="t-empleos">Abrir Empleos JC</button>` : `<a class="btn gh sm" href="${EMPLEOS.url}" target="_blank" rel="noopener">Abrir Empleos JC ↗</a>`}</div></div>
       <div class="card c-half"><h4>Esta semana</h4><div class="bars">${BLOQUES.map(([k, n, , meta]) => { let c = 0; for (let i = 0; i < 7; i++) if (tItem(`turno-b-${addDays(lun, i)}-${k}`)?.done) c++;
         return `<div class="bar-r"><div class="top"><span class="nm">${n}</span><span class="v">${c} de ${meta} días</span></div><div class="track"><div class="fill ${c >= meta ? "ok" : ""}" style="width:${Math.min(100, c / meta * 100)}%"></div></div></div>`; }).join("")}</div></div>`;
   }
@@ -1211,6 +1213,7 @@ function gGuardarEj() {
 async function gCamine() { const v = await promptDlg("¿Cuántos minutos caminaste?", "Cuenta la caminata a paso rápido de hoy que hiciste fuera de la rutina.", "", "30"); if (v == null) return; const m = +v; if (!Number.isInteger(m) || m < 1 || m > 300) { toast("Escribe los minutos, de 1 a 300"); return; } gSumaMin(m); commit(); toast(`${m} minutos sumados`); }
 function gAccion(a, t) {
   switch (a) {
+    case "t-empleos": NATIVE.openApp(EMPLEOS.pkg, EMPLEOS.url); return true;
     case "t-prog": gPrograma(); return true;
     case "t-lec": gLeccion(t.dataset.id, t.dataset.rep); return true;
     case "t-op": { const i = +t.dataset.i; lec.sel[i] = lec.ops[i][+t.dataset.j]; gQuiz(); return true; }
