@@ -16,6 +16,7 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -37,10 +38,12 @@ public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final int REQ_FILE = 41;
     private static final int REQ_NOTIF = 42;
+    private static final int REQ_MIC = 43;
 
     private WebView web;
     private ValueCallback<Uri[]> fileCb;
     private Uri cameraUri;
+    private PermissionRequest micReq;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -88,8 +91,36 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 return openChooser(cb, p);
             }
+
+            @Override
+            public void onPermissionRequest(PermissionRequest r) {
+                runOnUiThread(() -> askMic(r));
+            }
         });
         web.loadUrl("https://" + HOST + "/assets/index.html");
+    }
+
+    /* ---------- micrófono para la práctica de charla (solo la página incluida en el APK) ---------- */
+    private void askMic(PermissionRequest r) {
+        boolean audio = false;
+        for (String x : r.getResources()) if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(x)) audio = true;
+        if (!audio || !HOST.equals(r.getOrigin().getHost())) { r.deny(); return; }
+        if (checkSelfPermission("android.permission.RECORD_AUDIO") == PackageManager.PERMISSION_GRANTED) {
+            r.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            return;
+        }
+        if (micReq != null) micReq.deny();
+        micReq = r;
+        requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, REQ_MIC);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        if (req != REQ_MIC || micReq == null) return;
+        if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) micReq.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+        else micReq.deny();
+        micReq = null;
     }
 
     /* ---------- selector de archivos: cámara, galería, Excel y JSON ---------- */

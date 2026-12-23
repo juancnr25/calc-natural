@@ -1,7 +1,7 @@
 /* Cuadernillo de apuntes v4 · vanilla JS, offline-first, Supabase por usuario */
 (() => {
 "use strict";
-const VERSION = "4.1.0";
+const VERSION = "4.2.0";
 const CFG = window.CUAD_CONFIG || {};
 const LS = { state:"cuad_state_v4", session:"cuad_session_v4", prefs:"cuad_prefs_v4",
              legacy:"libreta_auditoria_v1", legacyCfg:"cuadernillo_sync_cfg", legacyHap:"cuadernillo_hap" };
@@ -240,6 +240,7 @@ function openSheet(kind, fn) {
   $("#sheet").scrollTop = 0;
 }
 function hideSheet() {
+  if (tr) { tStopRec(); if (tr.url) URL.revokeObjectURL(tr.url); tr = null; }
   sheetOpen = false; sheetKind = null; sheetRender = null; draft = null;
   $("#sheetBg").classList.remove("open"); $("#sheet").innerHTML = "";
 }
@@ -629,17 +630,17 @@ function renderBadge() {
 /* =====================================================================
    RENDER
    ===================================================================== */
-const VIEWS = [["list", "Lista", I.list], ["cal", "Calendario", I.cal], ["kpi", "Indicadores", I.kpi]];
+const VIEWS = [["list", "Lista", I.list], ["cal", "Calendario", I.cal], ["kpi", "Indicadores", I.kpi], ["turno", "Turno", I.rep]];
 function renderNav() {
   $("#snav").innerHTML = VIEWS.map(([v, l, ic]) => `<button data-a="view" data-v="${v}" class="${prefs.view === v ? "on" : ""}">${ic}${l}</button>`).join("");
   $("#tabbar").innerHTML = VIEWS.map(([v, l, ic]) => `<button data-a="view" data-v="${v}" class="${prefs.view === v ? "on" : ""}">${ic}<span>${l}</span></button>`).join("")
     + `<button data-a="settings">${I.gear}<span>Ajustes</span></button>`;
   $("#gearSide").innerHTML = I.gear;
-  ["list", "cal", "kpi"].forEach(v => $("#v" + v[0].toUpperCase() + v.slice(1)).hidden = prefs.view !== v);
-  document.body.classList.toggle("no-fab", prefs.view === "kpi");
+  ["list", "cal", "kpi", "turno"].forEach(v => $("#v" + v[0].toUpperCase() + v.slice(1)).hidden = prefs.view !== v);
+  document.body.classList.toggle("no-fab", prefs.view === "kpi" || prefs.view === "turno");
 }
 function setView(v) { prefs.view = v; savePrefs(); renderNav(); renderView(); window.scrollTo({ top: 0 }); }
-function renderView() { if (prefs.view === "cal") renderCal(); else if (prefs.view === "kpi") renderKpi(); else renderList(); }
+function renderView() { if (prefs.view === "cal") renderCal(); else if (prefs.view === "kpi") renderKpi(); else if (prefs.view === "turno") { if (document.activeElement?.id !== "tIng" || sheetOpen) renderTurno(); } else renderList(); }
 function renderAll() {
   renderNbs(); renderPills(); renderView(); renderBadge();
   if (sheetKind === "day" && sheetRender) sheetRender();
@@ -870,6 +871,195 @@ function renderKpi() {
   $("#vKpi").innerHTML = h + `</div>`;
 }
 
+/* ---- turno 21x21 ----
+   Todo se guarda como actividades normales en el cuaderno "Turno 21x21" con ids fijos por fecha:
+   así se sincroniza con el mismo motor y dos equipos nunca duplican el registro de un día. */
+const TNB = "turno21", TCFG = "turno-cfg", FASE = 21, REC_MAX = 180;
+const BLOQUES = [["est", "Estudiar", "60 min: banco SST en Empleos JC o inglés", 4], ["pos", "Postular", "30 min: revisar ofertas y cerrar una brecha", 2],
+  ["eje", "Ejercicio", "40 min", 3], ["fam", "Tiempo con los míos", "sin pantallas", 5]];
+const PASOS = [["gancho", "Abrí con un gancho o una pregunta"], ["riesgo", "Nombré los riesgos de la tarea"], ["control", "Dije los controles concretos"],
+  ["compromiso", "Cerré con un compromiso del grupo"], ["hilo", "No perdí el hilo"]];
+const TEMAS = [["Línea de fuego en izajes", "Si la eslinga falla ahora, ¿hacia dónde se va la carga?"], ["Suspensión de tareas", "¿Quién paró un trabajo y qué pasó después?"],
+  ["Inspección de eslingas y grilletes", "¿Usarías esta eslinga para izar algo sobre tu familia?"], ["Manos y puntos de atrapamiento", "¿Qué no podrías hacer mañana sin tu mano derecha?"],
+  ["Trabajo en altura", "¿Dónde está anclada tu línea de vida en este momento?"], ["Comunicación con el operador de grúa", "¿Quién da la señal y qué haces si no lo ves?"],
+  ["Carga suspendida", "¿Cuántas veces cruzaste hoy cerca de una carga?"], ["Embarque y desembarque en muelle", "¿Qué cambia en el muelle cuando sube el río?"],
+  ["Chaleco salvavidas", "¿Cuánto aguantas a flote con botas y ropa mojada?"], ["Orden y limpieza", "¿Qué hay en el piso que te haría caer?"],
+  ["Fatiga en el turno", "¿Cómo dormiste anoche, del 1 al 10?"], ["Golpe de calor e hidratación", "¿Cuánta agua llevas tomada desde que empezaste?"],
+  ["ATS hecho en el lugar", "¿Qué peligro de hoy no está en el papel?"], ["Atmósferas peligrosas", "¿Cómo te avisa tu cuerpo que falta oxígeno?"],
+  ["Tormentas eléctricas", "¿Cuál es tu refugio más cercano desde aquí?"], ["Cilindros y cargas inestables", "¿Qué sostiene esta carga además de la costumbre?"],
+  ["Herramientas y color del mes", "¿De qué color es la cinta de tu herramienta?"], ["Ofidios e insectos", "¿Dónde metes la mano sin mirar?"],
+  ["Conducción en vías internas", "¿Qué ve el conductor cuando tú pasas por detrás?"], ["Reporte de incidentes", "¿Qué casi pasa esta semana y nadie contó?"],
+  ["Regresar a casa", "¿Quién te espera al terminar el turno?"]];
+const tItem = id => { const i = S.items[id]; return i && !i.deleted ? i : null; };
+function tPut(id, f) {
+  let nb = S.nbs[TNB];
+  if (!nb || nb.deleted) { nb = S.nbs[TNB] = { id: TNB, name: "Turno 21x21", created: nb?.created || now(), updated: nb?.updated || 0, deleted: false }; touch(nb, "nb"); }
+  const old = S.items[id];
+  const it = S.items[id] = normItem({ ...(old || {}), created: old?.created || now(), ...f, id, nb: TNB, deleted: false, updated: old?.updated || 0 });
+  touch(it, "item"); return it;
+}
+function tInfo(d = today()) {
+  const c = tItem(TCFG); if (!c || !c.due) return null;
+  const k = ((diffDays(d, c.due) % (FASE * 2)) + FASE * 2) % (FASE * 2), dia = k % FASE + 1, ini = addDays(d, 1 - dia);
+  return { fase: k < FASE ? "campo" : "descanso", dia, ini, fin: addDays(ini, FASE - 1), ingreso: k < FASE ? ini : addDays(ini, FASE) };
+}
+const tMetas = ini => [1, 2, 3].map(n => tItem(`turno-m-${ini}-${n}`)).filter(Boolean);
+const tPrac = d => tItem("turno-p-" + d);
+const mmss = s => `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}`;
+function tDias(ini, fn) { return Array.from({ length: FASE }, (_, n) => { const d = addDays(ini, n); return { d, n: n + 1, ok: fn(d) }; }); }
+function renderTurno() {
+  const box = $("#vTurno"), t = today(), f = tInfo(t);
+  if (!f) {
+    box.innerHTML = `<div class="kpi-h"><h2>Turno 21x21</h2></div><div class="card"><h4>Configura tu ciclo</h4>
+      <p class="hint">Escribe la fecha de un ingreso a campo, pasado o próximo. Con eso la app sabe qué día de campo o de descanso es hoy.</p>
+      <label class="fl" for="tIng">Fecha de ingreso a campo</label><input type="date" class="fi" id="tIng">
+      <div class="btns"><button class="btn am" data-a="t-cfg">Empezar</button></div></div>`;
+    return;
+  }
+  const campo = f.fase === "campo", metas = tMetas(f.ini), cierre = tItem("turno-c-" + f.ini);
+  const ant = addDays(f.ini, -FASE), debe = tMetas(ant).length && !tItem("turno-c-" + ant);
+  let h = `<div class="kpi-h"><h2>${campo ? "En campo" : "En descanso"} · día ${f.dia}<small class="t-de"> de ${FASE}</small></h2><button class="btn gh sm" data-a="t-edit">Fecha</button></div>
+    <div class="track t-tr"><div class="fill ${campo ? "" : "ok"}" style="width:${Math.round(f.dia / FASE * 100)}%"></div></div>
+    <p class="hint t-sub">${campo ? `Sales el ${pretty(addDays(f.fin, 1))}.` : `Ingresas a campo el ${pretty(f.ingreso)}, en ${diffDays(f.ingreso, t)} día${diffDays(f.ingreso, t) === 1 ? "" : "s"}.`}</p>`;
+  if (debe) h += `<button class="reminder" data-a="t-cierre" data-ini="${ant}">Te falta cerrar el periodo anterior<span class="go">Cerrar ›</span></button>`;
+  h += `<div class="kgrid">`;
+  const p = tPrac(t);
+  if (campo) {
+    const dias = tDias(f.ini, d => !!tPrac(d)?.done), hechas = dias.filter(x => x.ok).length;
+    const [tema, preg] = TEMAS[f.dia - 1];
+    h += `<div class="card c-half"><h4>Hoy: charla de 3 minutos</h4><div class="t-tema">${esc(p ? p.text.replace(/^Práctica: /, "") : tema)}</div>
+      ${p ? `<p class="hint">Hecha. ${esc(p.obs)}</p>` : `<p class="hint">Gancho sugerido: ${esc(preg)}</p>`}
+      <div class="btns"><button class="btn ${p ? "gh" : "am"}" data-a="t-prac" data-ds="${t}">${p ? "Revisar práctica" : "Practicar ahora"}</button></div></div>
+      <div class="card c-half"><h4>Prácticas del turno · ${hechas} de ${f.dia}</h4><div class="t-dias">${dias.map(x => `<button data-a="t-prac" data-ds="${x.d}" ${x.d > t ? "disabled" : ""} class="${x.ok ? "ok" : ""} ${x.d === t ? "hoy" : ""}" aria-label="${pretty(x.d)}${x.ok ? ", hecha" : ""}">${x.n}</button>`).join("")}</div>${tPasos(dias.filter(x => x.ok).map(x => tPrac(x.d)))}</div>`;
+  } else {
+    const lun = monday(t);
+    h += `<div class="card c-half"><h4>Bloques de hoy</h4><div class="subs">${BLOQUES.map(([k, n, s]) => { const on = !!tItem(`turno-b-${t}-${k}`)?.done;
+      return `<div class="sub ${on ? "d" : ""}"><button class="chk" data-a="t-bloque" data-k="${k}" aria-label="${n}" aria-pressed="${on}">${I.check}</button><span class="st">${n}<small class="t-sm">${s}</small></span></div>`; }).join("")}</div></div>
+      <div class="card c-half"><h4>Esta semana</h4><div class="bars">${BLOQUES.map(([k, n, , meta]) => { let c = 0; for (let i = 0; i < 7; i++) if (tItem(`turno-b-${addDays(lun, i)}-${k}`)?.done) c++;
+        return `<div class="bar-r"><div class="top"><span class="nm">${n}</span><span class="v">${c} de ${meta} días</span></div><div class="track"><div class="fill ${c >= meta ? "ok" : ""}" style="width:${Math.min(100, c / meta * 100)}%"></div></div></div>`; }).join("")}</div></div>`;
+  }
+  h += `<div class="card c-full"><h4>Tres metas de este periodo</h4>
+    ${metas.length ? `<div class="acts">${metas.map(rowHTML).join("")}</div>` : `<p class="hint">Escribe tres resultados que puedas demostrar al ${pretty(f.fin)}. Ejemplo: "Subir 5 constancias al expediente".</p>`}
+    <div class="btns"><button class="btn ${metas.length ? "gh" : "am"}" data-a="t-metas">${metas.length ? "Editar metas" : "Definir metas"}</button>
+    ${metas.length ? `<button class="btn ${f.dia >= FASE - 2 && !cierre ? "am" : "gh"}" data-a="t-cierre" data-ini="${f.ini}">${cierre ? "Ver cierre" : "Cerrar periodo"}</button>` : ""}</div></div>`;
+  const cs = Object.values(S.items).filter(i => !i.deleted && i.id.startsWith("turno-c-")).sort((a, b) => a.id < b.id ? 1 : -1).slice(0, 6);
+  if (cs.length) h += `<div class="card c-full"><h4>Cierres anteriores</h4>${cs.map(c => `<div class="snap"><div class="w">${esc(c.text)}<small>${c.subs.filter(s => s.d).length} de ${c.subs.length} metas logradas</small></div><button class="btn gh sm" data-a="t-cierre" data-ini="${c.id.slice(8)}">Ver</button></div>`).join("")}</div>`;
+  box.innerHTML = h + `</div>`;
+}
+function tPasos(ps) {
+  if (ps.length < 3) return `<p class="kpi-note">Desde la tercera práctica verás aquí qué paso te cuesta más.</p>`;
+  const r = PASOS.map(([k, n]) => ({ n, c: ps.filter(p => p.subs.find(s => s.id === k)?.d).length })).sort((a, b) => a.c - b.c)[0];
+  return `<p class="kpi-note">${r.c === ps.length ? `Cumpliste los cinco pasos en tus ${ps.length} prácticas.` : `Lo que más te cuesta: "${esc(r.n)}" (${r.c} de ${ps.length}).`}</p>`;
+}
+function tSaveCfg(v) {
+  if (!v) { toast("Elige la fecha de ingreso"); return false; }
+  tPut(TCFG, { text: "Ingreso a campo (ciclo 21x21)", due: v, done: true, doneAt: ymdToTs(v), prio: "baja", area: "Ciclo" });
+  commit(); buzz("ok"); return true;
+}
+function tEditCfg() {
+  openSheet("tcfg", () => { $("#sheet").innerHTML = `<div class="sh-h"><h3>Fecha de ingreso</h3><button class="x" data-a="close-sheet" aria-label="Cerrar">×</button></div>
+    <label class="fl" for="tIng">Ingreso a campo</label><input type="date" class="fi" id="tIng" value="${tItem(TCFG)?.due || ""}">
+    <p class="hint">Si te extienden o adelantan el turno, cambia la fecha: el ciclo se recalcula y tus registros se conservan.</p>
+    <div class="sh-act"><button class="btn am" data-a="t-cfg" style="flex:1">Guardar</button></div>`; });
+}
+/* práctica con grabación local: el audio no sale del equipo */
+let tr = null;
+function tStopRec() { if (!tr) return; clearInterval(tr.iv); if (tr.mr && tr.mr.state !== "inactive") tr.mr.stop(); tr.st?.getTracks().forEach(x => x.stop()); tr.on = false; }
+function tPractica(ds) {
+  if (ds > today()) return;
+  const p = tPrac(ds), f = tInfo(ds), [tema, preg] = TEMAS[f.dia - 1];
+  tStopRec(); tr = { ds, on: false, seg: +(p?.obs.match(/^Duración (\d+):(\d\d)/)?.slice(1).reduce((a, b) => a * 60 + +b, 0) || 0), blob: null, url: null };
+  openSheet("tprac", () => {
+    $("#sheet").innerHTML = `<div class="sh-h"><h3>Charla de 3 minutos</h3><button class="x" data-a="close-sheet" aria-label="Cerrar">×</button></div>
+      <label class="fl" for="tTema">Tema</label><input class="fi" id="tTema" value="${esc(p ? p.text.replace(/^Práctica: /, "") : tema)}">
+      <p class="hint">Gancho sugerido: ${esc(preg)}</p>
+      <div class="t-rec"><div class="t-reloj" id="tReloj">${mmss(tr.seg)}</div><button class="btn am" data-a="t-rec" id="tRec">Grabar</button></div><div id="tAud"></div>
+      <label class="fl">¿Qué lograste?</label><div class="subs" id="tPasos">${PASOS.map(([k, n]) => `<div class="sub ${p?.subs.find(s => s.id === k)?.d ? "d" : ""}"><button class="chk" type="button" data-a="t-paso" data-k="${k}" aria-label="${n}">${I.check}</button><span class="st">${n}</span></div>`).join("")}</div>
+      <label class="fl" for="tMej">Una mejora para mañana</label><textarea class="fi" id="tMej" rows="2" placeholder="Ej.: hacer una pausa después de la pregunta">${esc(p?.obs.replace(/^Duración \d+:\d\d\. /, "") || "")}</textarea>
+      <p class="hint">El audio queda solo en este equipo y se borra a los 10 días. El resto se sincroniza.</p>
+      <div class="sh-act"><button class="btn am" data-a="t-psave" style="flex:1">Guardar práctica</button></div>`;
+  });
+  idbGet("aud-" + ds).then(r => { if (r?.blob && tr?.ds === ds && !tr.blob) tAudio(r.blob); }).catch(() => {});
+}
+function tAudio(blob) { const b = $("#tAud"); if (!b) return; if (tr.url) URL.revokeObjectURL(tr.url); tr.url = URL.createObjectURL(blob); b.innerHTML = `<audio controls src="${tr.url}" class="t-audio"></audio>`; }
+async function tRec() {
+  if (!tr) return;
+  if (tr.on) { tStopRec(); $("#tRec").textContent = "Grabar otra vez"; return; }
+  const me = tr; me.on = true; me.seg = 0; me.mr = null; me.st = null; $("#tRec").textContent = "Terminar"; $("#tAud").innerHTML = "";
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (tr !== me || !me.on || sheetKind !== "tprac") { st.getTracks().forEach(x => x.stop()); return; }
+    me.st = st; const ch = []; me.mr = new MediaRecorder(st);
+    me.mr.ondataavailable = e => e.data.size && ch.push(e.data);
+    me.mr.onstop = () => { if (ch.length && tr === me) { me.blob = new Blob(ch, { type: me.mr.mimeType || "audio/mp4" }); tAudio(me.blob); } };
+    me.mr.start();
+  } catch (e) { if (tr !== me || !me.on) return; toast("Sin micrófono: uso solo el cronómetro"); }
+  const t0 = now();
+  me.iv = setInterval(() => { me.seg = Math.min(REC_MAX, (now() - t0) / 1000); const r = $("#tReloj"); if (r) r.textContent = mmss(me.seg);
+    if (me.seg >= REC_MAX) { tStopRec(); buzz("ok"); const b = $("#tRec"); if (b) b.textContent = "Grabar otra vez"; toast("Llegaste a los 3 minutos"); } }, 250);
+}
+async function tGuardarPrac() {
+  const tema = $("#tTema").value.trim(), mej = $("#tMej").value.trim();
+  if (!tema) { toast("Escribe el tema"); return; }
+  if (!mej) { toast("Anota una mejora: es lo que cambia tu próxima charla"); $("#tMej").focus(); return; }
+  if (tr.on) { tStopRec(); await new Promise(r => setTimeout(r, 200)); }
+  const { ds, seg, blob } = tr, subs = [...document.querySelectorAll("#tPasos .sub")].map((e, i) => ({ id: PASOS[i][0], t: PASOS[i][1], d: e.classList.contains("d") }));
+  if (blob) await idbPut("aud-" + ds, { blob }).catch(() => toast("No se pudo guardar el audio"));
+  idbOp("readonly", s => s.getAllKeys()).then(ks => ks.filter(k => String(k).startsWith("aud-") && k.slice(4) < addDays(today(), -10)).forEach(k => idbDel(k))).catch(() => {});
+  tPut("turno-p-" + ds, { text: "Práctica: " + tema, due: ds, done: true, doneAt: tPrac(ds)?.doneAt || (ds === today() ? now() : ymdToTs(ds)), prio: "media", area: "Charla 3 min", subs, obs: `Duración ${mmss(seg)}. ${mej}` });
+  closeSheet(); commit(); buzz("ok"); toast("Práctica guardada");
+}
+function tEditMetas() {
+  const f = tInfo();
+  openSheet("tmetas", () => { $("#sheet").innerHTML = `<div class="sh-h"><h3>Metas hasta el ${pretty(f.fin)}</h3><button class="x" data-a="close-sheet" aria-label="Cerrar">×</button></div>
+    ${[1, 2, 3].map(n => `<label class="fl" for="tM${n}">Meta ${n}</label><input class="fi" id="tM${n}" value="${esc(tItem(`turno-m-${f.ini}-${n}`)?.text || "")}" placeholder="${["Profesional: qué documento o trámite cierras", "Aprendizaje: qué sabrás hacer", "Personal: salud, familia o ahorro"][n - 1]}">`).join("")}
+    <p class="hint">Si dejas una vacía, se quita.</p><div class="sh-act"><button class="btn am" data-a="t-msave" data-ini="${f.ini}" data-fin="${f.fin}" style="flex:1">Guardar metas</button></div>`; });
+}
+function tGuardarMetas(ini, fin) {
+  [1, 2, 3].forEach(n => { const id = `turno-m-${ini}-${n}`, v = $("#tM" + n).value.trim(), o = tItem(id);
+    if (v && (!o || o.text !== v)) tPut(id, { text: v, due: fin, prio: "alta", area: "Meta de turno" });
+    else if (!v && o) { o.deleted = true; touch(o, "item"); } });
+  closeSheet(); commit(); buzz("ok"); toast("Metas guardadas");
+}
+function tCierre(ini) {
+  const c = tItem("turno-c-" + ini), ms = tMetas(ini), g = k => (c?.obs.split("\n").find(l => l.startsWith(k + ": ")) || "").slice(k.length + 2);
+  openSheet("tcierre", () => { $("#sheet").innerHTML = `<div class="sh-h"><h3>Cierre del ${short(ini)} al ${short(addDays(ini, FASE - 1))}</h3><button class="x" data-a="close-sheet" aria-label="Cerrar">×</button></div>
+    ${ms.map((m, i) => `<label class="fl" for="tE${i}">${esc(m.text)}</label><div class="addsub"><button class="chk t-ck ${m.done ? "on" : ""}" type="button" data-a="t-lograda" data-i="${i}" aria-label="Lograda" aria-pressed="${m.done}">${I.check}</button><input class="fi" id="tE${i}" value="${esc(m.obs)}" placeholder="Evidencia: qué puedes mostrar"></div>`).join("") || `<p class="hint">Este periodo no tuvo metas.</p>`}
+    <label class="fl" for="tAho">Ahorro del periodo</label><input class="fi" id="tAho" value="${esc(g("Ahorro"))}" placeholder="Cópialo de Bolsillo">
+    <label class="fl" for="tRep">Qué repito</label><textarea class="fi" id="tRep" rows="2">${esc(g("Repito"))}</textarea>
+    <label class="fl" for="tCam">Qué cambio en el siguiente</label><textarea class="fi" id="tCam" rows="2">${esc(g("Cambio"))}</textarea>
+    <p class="hint">Una meta cuenta como lograda solo si escribes su evidencia.</p>
+    <div class="sh-act"><button class="btn am" data-a="t-csave" data-ini="${ini}" style="flex:1">Guardar cierre</button></div>`; });
+}
+function tGuardarCierre(ini) {
+  const ms = tMetas(ini), ck = [...document.querySelectorAll(".t-ck")], ln = s => s.trim().replace(/\s*\n\s*/g, " ");
+  const falta = ms.findIndex((m, i) => ck[i].classList.contains("on") && !$("#tE" + i).value.trim());
+  if (falta >= 0) { toast("Escribe la evidencia de la meta lograda"); $("#tE" + falta).focus(); buzz("warn"); return; }
+  ms.forEach((m, i) => { const on = ck[i].classList.contains("on"); m.obs = $("#tE" + i).value.trim(); if (m.done !== on) setDone(m, on); else touch(m, "item"); });
+  const fin = addDays(ini, FASE - 1), old = tItem("turno-c-" + ini);
+  tPut("turno-c-" + ini, { text: `Cierre del ${short(ini)} al ${short(fin)}`, due: fin, done: true, doneAt: old?.doneAt || now(), prio: "media", area: "Cierre de turno",
+    subs: ms.map(m => ({ id: m.id, t: m.text, d: m.done })), obs: [["Ahorro", "#tAho"], ["Repito", "#tRep"], ["Cambio", "#tCam"]].map(([k, s]) => `${k}: ${ln($(s).value)}`).join("\n") });
+  closeSheet(); commit(); buzz("ok"); toast("Periodo cerrado");
+}
+function tAccion(a, t) {
+  switch (a) {
+    case "t-cfg": if (tSaveCfg($("#tIng").value) && sheetOpen) closeSheet(); break;
+    case "t-edit": tEditCfg(); break;
+    case "t-prac": tPractica(t.dataset.ds); break;
+    case "t-rec": tRec(); break;
+    case "t-paso": t.closest(".sub").classList.toggle("d"); break;
+    case "t-psave": tGuardarPrac(); break;
+    case "t-metas": tEditMetas(); break;
+    case "t-msave": tGuardarMetas(t.dataset.ini, t.dataset.fin); break;
+    case "t-cierre": tCierre(t.dataset.ini); break;
+    case "t-lograda": t.classList.toggle("on"); break;
+    case "t-csave": tGuardarCierre(t.dataset.ini); break;
+    case "t-bloque": { const d = today(), id = `turno-b-${d}-${t.dataset.k}`, o = tItem(id), b = BLOQUES.find(x => x[0] === t.dataset.k);
+      if (o) { o.deleted = true; touch(o, "item"); } else tPut(id, { text: b[1], due: d, done: true, doneAt: now(), prio: "baja", area: "Bloque de descanso" });
+      buzz("ok"); commit(); break; }
+  }
+}
+
 /* ---- editor de actividad ---- */
 let draft = null;
 function openItem(id, preset = {}) {
@@ -1006,7 +1196,7 @@ async function nbMenu(id) {
   }
 }
 async function clearDone() {
-  const done = itemsOf(curNb().id).filter(i => i.done);
+  const done = itemsOf(curNb().id).filter(i => i.done && !i.id.startsWith("turno-")); // el historial del turno no se borra en bloque
   if (!done.length) { toast("No hay actividades desarrolladas"); return; }
   if (!await confirmDlg("Borrar desarrolladas", `Se borran ${done.length} actividades hechas de este cuaderno.`, "Borrar", true)) return;
   done.forEach(i => { i.deleted = true; touch(i, "item"); }); buzz("warn"); commit();
@@ -1209,6 +1399,7 @@ document.addEventListener("click", async e => {
   const t = e.target.closest("[data-a]"); if (!t) return;
   const a = t.dataset.a, id = t.dataset.id;
   if (t.tagName === "BUTTON" || a !== "open") e.stopPropagation();
+  if (a.startsWith("t-")) { tAccion(a, t); return; }
   switch (a) {
     case "toggle": toggle(id); break;
     case "open": openItem(id); break;
@@ -1290,7 +1481,7 @@ if ("serviceWorker" in navigator && !NATIVE) {
 /* ---- arranque ---- */
 (function boot() {
   const qp = new URLSearchParams(location.search);
-  if (qp.get("v") && ["list", "cal", "kpi"].includes(qp.get("v"))) prefs.view = qp.get("v");
+  if (qp.get("v") && ["list", "cal", "kpi", "turno"].includes(qp.get("v"))) prefs.view = qp.get("v");
   if (qp.get("f") && FILTERS.some(f => f[0] === qp.get("f"))) prefs.filter = qp.get("f");
   if (qp.toString()) history.replaceState(null, "", location.pathname);
   renderNav(); renderAll(); persist();
