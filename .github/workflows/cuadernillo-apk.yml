@@ -25,7 +25,7 @@ jobs:
       - name: Copiar la PWA dentro del APK
         run: |
           mkdir -p app/src/main/assets
-          cp ../cuadernillo/index.html ../cuadernillo/app.js ../cuadernillo/config.js \
+          cp ../cuadernillo/index.html ../cuadernillo/app.js ../cuadernillo/guia.js ../cuadernillo/config.js \
              ../cuadernillo/xlsx.full.min.js ../cuadernillo/manifest.webmanifest ../cuadernillo/icon-192.png \
              app/src/main/assets/
           ls -la app/src/main/assets

@@ -285,6 +285,28 @@ svg{display:block}
 #vTurno .fill{min-width:0}
 #vTurno .sub.d .st,#tPasos .sub.d .st{text-decoration:none;color:var(--tx)}
 
+/* ===== Estudio y ejercicio ===== */
+.g-fila{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 2px;border-bottom:1px solid var(--ln2);font-size:14.5px}.g-fila .st{flex:1}
+.g-fila .chk.on{background:var(--ok);border-color:var(--ok);color:#03241a}
+.g-lee h4{font:600 15px var(--disp);color:var(--am);margin:16px 0 4px}.g-lee p{font-size:15.5px;line-height:1.6}.g-lee a{color:var(--cy)}
+.g-voc{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--ln2)}.g-voc small{display:block;color:var(--mu);font-size:13px}
+.g-caso{font-size:15px;line-height:1.55;margin-bottom:10px}
+.g-mod{border:1px solid var(--ok);background:var(--ok2);border-radius:12px;padding:12px 14px;margin-top:10px;font-size:14.5px;line-height:1.55}.g-mod p{margin-top:4px}
+.g-q{margin:10px 0 18px}.g-q>p:first-child{font-weight:600;margin-bottom:8px}
+.g-q button{display:block;width:100%;text-align:left;padding:11px 13px;min-height:44px;margin-bottom:6px;border:1px solid var(--ln);border-radius:10px;background:var(--p2);font-size:14px}
+.g-q .bien{border-color:var(--ok);color:var(--ok)}.g-q .mal{border-color:var(--bad);color:var(--bad)}
+.g-bar{margin-top:12px}
+.g-niv{display:flex}.g-niv button{flex:1}
+.g-ej{border:1px solid var(--ln2);border-radius:14px;padding:14px;margin-top:12px;font-size:14px;line-height:1.5}
+.g-ejh{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.g-ejh b{font:600 16px var(--disp)}.g-ejh span{font:500 13px var(--mono);color:var(--am);white-space:nowrap}
+.g-fig{display:flex;gap:8px;margin:10px 0}.g-fig svg{flex:1;min-width:0;max-width:220px;margin:0 auto;background:var(--p2);border-radius:10px}
+.g-fig polyline{fill:none;stroke:var(--tx);stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}.g-fig circle{fill:var(--tx)}.g-fig .ob{fill:none;stroke:var(--am);stroke-width:2.6;stroke-linecap:round}.g-fig .ps{stroke:var(--ln);stroke-width:1.5}
+.g-ser{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.g-ser button{flex:1 1 84px;min-height:44px;border:1px solid var(--ln);border-radius:10px;font-weight:600;font-size:13.5px}.g-ser button.ok{background:var(--ok2);border-color:var(--ok);color:var(--ok)}
+.g-now{text-align:center;padding:10px 0}.g-now>div:first-child{font-weight:600;margin-bottom:8px}.g-now .t-reloj{font-size:48px}
+.g-ej .btns{justify-content:center}
+.g-reloj{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;gap:12px;background:var(--am);color:#170f02;border-radius:12px;padding:12px 14px;margin-top:12px;font-weight:600}.g-reloj span{flex:1}.g-reloj b{font:700 24px/1 var(--mono)}.g-reloj button{padding:8px;font-size:13px;text-decoration:underline}
+a.btn{text-decoration:none}
+
 /* ===== Sheet ===== */
 .sheet-bg{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.74);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;padding:20px}
 .sheet-bg.open{display:flex}
@@ -532,6 +554,7 @@ details[open] summary::before{content:"▾ "}
 
 <script src="config.js"></script>
 <script src="xlsx.full.min.js" defer></script>
+<script src="guia.js" defer></script>
 <script src="app.js" defer></script>
 </body>
 </html>

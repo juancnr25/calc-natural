@@ -1,7 +1,7 @@
 /* Cuadernillo de apuntes v4 · vanilla JS, offline-first, Supabase por usuario */
 (() => {
 "use strict";
-const VERSION = "4.2.0";
+const VERSION = "4.3.0";
 const CFG = window.CUAD_CONFIG || {};
 const LS = { state:"cuad_state_v4", session:"cuad_session_v4", prefs:"cuad_prefs_v4",
              legacy:"libreta_auditoria_v1", legacyCfg:"cuadernillo_sync_cfg", legacyHap:"cuadernillo_hap" };
@@ -240,13 +240,14 @@ function openSheet(kind, fn) {
   $("#sheet").scrollTop = 0;
 }
 function hideSheet() {
+  gPara(); lec = null; if ("speechSynthesis" in window) speechSynthesis.cancel();
   if (tr) { tStopRec(); if (tr.url) URL.revokeObjectURL(tr.url); tr = null; }
   sheetOpen = false; sheetKind = null; sheetRender = null; draft = null;
   $("#sheetBg").classList.remove("open"); $("#sheet").innerHTML = "";
 }
 function closeSheet() { if (!sheetOpen) return; if (history.state && history.state.cuadSheet) history.back(); else hideSheet(); }
 window.addEventListener("popstate", () => { if (sheetOpen) hideSheet(); });
-$("#sheetBg").addEventListener("click", e => { if (e.target.id === "sheetBg" && sheetKind !== "item") closeSheet(); });
+$("#sheetBg").addEventListener("click", e => { if (e.target.id === "sheetBg" && !["item", "tlec", "tejer", "tprac", "tcierre", "tmetas"].includes(sheetKind)) closeSheet(); });
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape") return;
   if ($("#dlgBg").classList.contains("open")) { $("#dlgBg").click(); return; }
@@ -875,8 +876,8 @@ function renderKpi() {
    Todo se guarda como actividades normales en el cuaderno "Turno 21x21" con ids fijos por fecha:
    así se sincroniza con el mismo motor y dos equipos nunca duplican el registro de un día. */
 const TNB = "turno21", TCFG = "turno-cfg", FASE = 21, REC_MAX = 180;
-const BLOQUES = [["est", "Estudiar", "60 min: banco SST en Empleos JC o inglés", 4], ["pos", "Postular", "30 min: revisar ofertas y cerrar una brecha", 2],
-  ["eje", "Ejercicio", "40 min", 3], ["fam", "Tiempo con los míos", "sin pantallas", 5]];
+const BLOQUES = [["est", "Estudiar", "una lección de tu programa", 4], ["pos", "Postular", "30 min: revisar ofertas y cerrar una brecha", 2],
+  ["eje", "Ejercicio", "la rutina que te toca hoy", 4], ["fam", "Tiempo con los míos", "sin pantallas", 5]];
 const PASOS = [["gancho", "Abrí con un gancho o una pregunta"], ["riesgo", "Nombré los riesgos de la tarea"], ["control", "Dije los controles concretos"],
   ["compromiso", "Cerré con un compromiso del grupo"], ["hilo", "No perdí el hilo"]];
 const TEMAS = [["Línea de fuego en izajes", "Si la eslinga falla ahora, ¿hacia dónde se va la carga?"], ["Suspensión de tareas", "¿Quién paró un trabajo y qué pasó después?"],
@@ -930,11 +931,11 @@ function renderTurno() {
     h += `<div class="card c-half"><h4>Hoy: charla de 3 minutos</h4><div class="t-tema">${esc(p ? p.text.replace(/^Práctica: /, "") : tema)}</div>
       ${p ? `<p class="hint">Hecha. ${esc(p.obs)}</p>` : `<p class="hint">Gancho sugerido: ${esc(preg)}</p>`}
       <div class="btns"><button class="btn ${p ? "gh" : "am"}" data-a="t-prac" data-ds="${t}">${p ? "Revisar práctica" : "Practicar ahora"}</button></div></div>
-      <div class="card c-half"><h4>Prácticas del turno · ${hechas} de ${f.dia}</h4><div class="t-dias">${dias.map(x => `<button data-a="t-prac" data-ds="${x.d}" ${x.d > t ? "disabled" : ""} class="${x.ok ? "ok" : ""} ${x.d === t ? "hoy" : ""}" aria-label="${pretty(x.d)}${x.ok ? ", hecha" : ""}">${x.n}</button>`).join("")}</div>${tPasos(dias.filter(x => x.ok).map(x => tPrac(x.d)))}</div>`;
+      <div class="card c-half"><h4>Prácticas del turno · ${hechas} de ${f.dia}</h4><div class="t-dias">${dias.map(x => `<button data-a="t-prac" data-ds="${x.d}" ${x.d > t ? "disabled" : ""} class="${x.ok ? "ok" : ""} ${x.d === t ? "hoy" : ""}" aria-label="${pretty(x.d)}${x.ok ? ", hecha" : ""}">${x.n}</button>`).join("")}</div>${tPasos(dias.filter(x => x.ok).map(x => tPrac(x.d)))}</div>` + gEstudioCard() + gEjercicioCard(true);
   } else {
     const lun = monday(t);
-    h += `<div class="card c-half"><h4>Bloques de hoy</h4><div class="subs">${BLOQUES.map(([k, n, s]) => { const on = !!tItem(`turno-b-${t}-${k}`)?.done;
-      return `<div class="sub ${on ? "d" : ""}"><button class="chk" data-a="t-bloque" data-k="${k}" aria-label="${n}" aria-pressed="${on}">${I.check}</button><span class="st">${n}<small class="t-sm">${s}</small></span></div>`; }).join("")}</div></div>
+    h += gEstudioCard() + gEjercicioCard(false) + `<div class="card c-half"><h4>Bloques de hoy</h4><div class="subs">${BLOQUES.map(([k, n, s]) => { const on = !!tItem(`turno-b-${t}-${k}`)?.done;
+      return `<div class="sub ${on ? "d" : ""}"><button class="chk" data-a="t-bloque" data-k="${k}" aria-label="${n}" aria-pressed="${on}">${I.check}</button><span class="st">${n}<small class="t-sm">${s}</small></span></div>`; }).join("")}</div><div class="btns"><a class="btn gh sm" href="https://juancnr25.github.io/Mirador-Satelital/empleos/" target="_blank" rel="noopener">Abrir Empleos JC ↗</a></div></div>
       <div class="card c-half"><h4>Esta semana</h4><div class="bars">${BLOQUES.map(([k, n, , meta]) => { let c = 0; for (let i = 0; i < 7; i++) if (tItem(`turno-b-${addDays(lun, i)}-${k}`)?.done) c++;
         return `<div class="bar-r"><div class="top"><span class="nm">${n}</span><span class="v">${c} de ${meta} días</span></div><div class="track"><div class="fill ${c >= meta ? "ok" : ""}" style="width:${Math.min(100, c / meta * 100)}%"></div></div></div>`; }).join("")}</div></div>`;
   }
@@ -1042,6 +1043,7 @@ function tGuardarCierre(ini) {
   closeSheet(); commit(); buzz("ok"); toast("Periodo cerrado");
 }
 function tAccion(a, t) {
+  if (gAccion(a, t)) return;
   switch (a) {
     case "t-cfg": if (tSaveCfg($("#tIng").value) && sheetOpen) closeSheet(); break;
     case "t-edit": tEditCfg(); break;
@@ -1058,6 +1060,172 @@ function tAccion(a, t) {
       if (o) { o.deleted = true; touch(o, "item"); } else tPut(id, { text: b[1], due: d, done: true, doneAt: now(), prio: "baja", area: "Bloque de descanso" });
       buzz("ok"); commit(); break; }
   }
+}
+
+/* ---- estudio y ejercicio guiados (contenido en guia.js) ---- */
+const G = window.CUAD_GUIA || { LECCIONES: [], EJ: {}, RUTINAS: {}, ORDEN: [], NIVELES: [] };
+const REPASO = 7;
+const gHecha = id => tItem("turno-l-" + id);
+const gSig = () => G.LECCIONES.find(l => !gHecha(l.id));
+const gRepasos = () => G.LECCIONES.filter(l => { const h = gHecha(l.id); return h && !tItem("turno-r-" + l.id) && diffDays(today(), tsToYmd(h.doneAt)) >= REPASO; });
+const gBloque = k => { const b = BLOQUES.find(x => x[0] === k), d = today(), id = `turno-b-${d}-${k}`; if (!tItem(id)) tPut(id, { text: b[1], due: d, done: true, doneAt: now(), prio: "baja", area: tInfo()?.fase === "campo" ? "Bloque en campo" : "Bloque de descanso" }); };
+function gEstudioCard() {
+  const s = gSig(), rep = gRepasos(), n = G.LECCIONES.filter(l => gHecha(l.id)).length;
+  return `<div class="card c-half"><h4>Estudio · ${n} de ${G.LECCIONES.length} lecciones</h4>
+    ${s ? `<div class="t-tema">${esc(s.t)}</div><p class="hint">${s.area}. Lectura, un ejercicio escrito y 3 preguntas, unos 20 minutos.</p>` : `<p class="hint">Terminaste todas las lecciones.</p>`}
+    ${rep.length ? `<p class="warn">${rep.length} ${rep.length === 1 ? "lección lista" : "lecciones listas"} para repasar.</p>` : ""}
+    <div class="btns">${s ? `<button class="btn am" data-a="t-lec" data-id="${s.id}">Estudiar</button>` : ""}${rep.length ? `<button class="btn ${s ? "gh" : "am"}" data-a="t-lec" data-id="${rep[0].id}" data-rep="1">Repasar</button>` : ""}<button class="btn gh" data-a="t-prog">Programa</button></div></div>`;
+}
+function gPrograma() {
+  openSheet("tprog", () => {
+    let ar = "", h = `<div class="sh-h"><h3>Programa de estudio</h3><button class="x" data-a="close-sheet" aria-label="Cerrar">×</button></div><p class="hint">Sigue el orden o abre la que necesites.</p>`;
+    G.LECCIONES.forEach(l => { const d = gHecha(l.id); if (l.area !== ar) { ar = l.area; h += `<div class="group-h">${ar}</div>`; }
+      h += `<button class="g-fila" data-a="t-lec" data-id="${l.id}"><span class="chk ${d ? "on" : ""}">${I.check}</span><span class="st">${esc(l.t)}${d ? `<small class="t-sm">${esc((d.obs.match(/^Preguntas: \d de \d/) || [""])[0])}${tItem("turno-r-" + l.id) ? " · repasada" : ""}</small>` : ""}</span></button>`; });
+    $("#sheet").innerHTML = h + `<p class="hint">Normas revisadas en diciembre de 2026. Antes de un examen, confirma que sigan vigentes.</p>`;
+  });
+}
+let lec = null;
+const lecK = id => "cuad_lec_" + id;
+const mezcla = a => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+function gLeccion(id, rep) {
+  const l = G.LECCIONES.find(x => x.id === id); if (!l) return;
+  const h = gHecha(id), prev = h ? h.obs.split("\nMi respuesta: ")[1] || "" : lsGet(lecK(id), "");
+  lec = { l, rep: !!rep, sel: [null, null, null], ops: l.quiz.map(q => mezcla(q[1])), visto: !!h };
+  openSheet("tlec", () => {
+    $("#sheet").innerHTML = `<div class="sh-h"><h3>${rep ? "Repaso: " : ""}${esc(l.t)}</h3><button class="x" data-a="close-sheet" aria-label="Cerrar">×</button></div>
+      ${rep ? `<p class="hint">Responde de memoria. Si fallas, vuelve a la lectura desde el programa.</p>` : `<div class="g-lee">${l.leer.map(([t, x]) => `<h4>${esc(t)}</h4><p>${esc(x)}</p>`).join("")}
+        ${l.voc ? `<h4>Frases</h4>${l.voc.map(([en, es], i) => `<div class="g-voc"><div><b lang="en">${esc(en)}</b><small>${esc(es)}</small></div>${"speechSynthesis" in window && !NATIVE ? `<button class="btn gh sm" data-a="t-voz" data-i="${i}">Oír</button>` : ""}</div>`).join("")}` : ""}
+        ${l.fuente ? `<p><a href="${l.fuente}" target="_blank" rel="noopener">Leer la norma completa ↗</a></p>` : ""}</div>
+      <label class="fl" for="lRes">Tu ejercicio</label><p class="g-caso">${esc(l.caso)}</p>
+      <textarea class="fi" id="lRes" rows="5" placeholder="Escribe tu respuesta antes de ver la modelo">${esc(prev)}</textarea>
+      <div class="btns"><button class="btn gh" data-a="t-modelo" id="lMod">Comparar con la respuesta modelo</button></div><div id="lModelo"></div>`}
+      <label class="fl">Tres preguntas</label><div id="lQuiz"></div>
+      <div class="sh-act"><button class="btn am" data-a="t-lsave" style="flex:1">${rep ? "Terminar repaso" : h ? "Guardar cambios" : "Terminar lección"}</button></div>`;
+    gQuiz(); if (lec.visto && !rep) gModelo(true);
+    const r = $("#lRes"); if (r && !h) r.oninput = () => lsSet(lecK(id), r.value);
+  });
+}
+function gQuiz() {
+  $("#lQuiz").innerHTML = lec.l.quiz.map(([q, ops, exp], i) => { const s = lec.sel[i];
+    return `<div class="g-q"><p>${i + 1}. ${esc(q)}</p>${lec.ops[i].map((o, j) => `<button data-a="t-op" data-i="${i}" data-j="${j}" ${s !== null ? "disabled" : ""} class="${s !== null && o === ops[0] ? "bien" : s === o ? "mal" : ""}">${esc(o)}</button>`).join("")}
+      ${s !== null ? `<p class="hint">${s === ops[0] ? "Correcto." : "Incorrecto."} ${esc(exp)}</p>` : ""}</div>`; }).join("");
+}
+function gModelo(ya) {
+  if (!ya && $("#lRes").value.trim().length < 20) { toast("Escribe primero tu respuesta, aunque dudes"); $("#lRes").focus(); return; }
+  lec.visto = true; $("#lMod").hidden = true;
+  $("#lModelo").innerHTML = `<div class="g-mod"><b>Respuesta modelo</b><p>${esc(lec.l.modelo)}</p></div>`;
+}
+function gGuardarLec() {
+  const { l, rep, sel } = lec, h = gHecha(l.id), listas = sel.every(s => s !== null), ok = sel.filter((s, i) => s === l.quiz[i][1][0]).length;
+  if (!rep && !lec.visto) { toast("Haz el ejercicio y compáralo con la modelo"); $("#lRes").focus(); return; }
+  if (!listas && (rep || !h || sel.some(s => s !== null))) { toast("Responde las tres preguntas"); return; }
+  if (rep) tPut("turno-r-" + l.id, { text: "Repaso: " + l.t, due: today(), done: true, doneAt: now(), prio: "baja", area: l.area, obs: `Preguntas: ${ok} de 3` });
+  else {
+    const pq = listas ? `Preguntas: ${ok} de 3` : (h.obs.match(/^Preguntas: \d de \d/) || [""])[0];
+    tPut("turno-l-" + l.id, { text: "Lección: " + l.t, due: h?.due || today(), done: true, doneAt: h?.doneAt || now(), prio: "media", area: l.area, obs: `${pq}\nMi respuesta: ${$("#lRes").value.trim()}` });
+    try { localStorage.removeItem(lecK(l.id)); } catch (e) {}
+  }
+  if (rep || !h) gBloque("est");
+  closeSheet(); commit(); buzz("ok"); toast(rep || !h ? `${ok} de 3. ${rep ? "Repaso guardado" : "La repasas en 7 días"}` : "Cambios guardados");
+}
+
+/* ejercicio */
+const gUlt = () => Object.values(S.items).filter(i => !i.deleted && /^turno-b-.*-eje$/.test(i.id) && i.done && G.ORDEN.includes(i.subs[0]?.id)).sort((a, b) => a.id < b.id ? 1 : -1);
+const gRut = campo => campo ? "M" : G.ORDEN[(G.ORDEN.indexOf(gUlt()[0]?.subs[0].id) + 1) % G.ORDEN.length];
+const gMin = d => +(tItem("turno-w-" + d)?.obs.match(/^(\d+) min/) || [0, 0])[1];
+const gSemana = () => { const l = monday(today()); let s = 0; for (let i = 0; i < 7; i++) s += gMin(addDays(l, i)); return s; };
+function gSumaMin(m) { const d = today(), t = gMin(d) + m; tPut("turno-w-" + d, { text: "Minutos de caminata", due: d, done: true, doneAt: now(), prio: "baja", area: "Ejercicio", obs: `${t} min` }); }
+function gEjercicioCard(campo) {
+  const k = gRut(campo), r = G.RUTINAS[k], hecho = tItem(`turno-b-${today()}-eje`), m = gSemana(); if (!r) return "";
+  return `<div class="card c-half"><h4>Ejercicio</h4>${hecho ? `<div class="t-tema">${esc(hecho.subs[0]?.t || "Hecho hoy")}</div><p class="hint">Hecho hoy. ${esc(hecho.obs)}</p>` : `<div class="t-tema">${r.n}</div><p class="hint">Unos ${r.min[prefs.nivel || 0]} minutos. Necesitas: ${r.eq.toLowerCase()}.</p>`}
+    ${campo ? `<p class="hint">Hazla al terminar el turno. Si estás agotado o durmiendo mal, descansa.</p>` : `<div class="bar-r g-bar"><div class="top"><span class="nm">Caminata rápida de la semana</span><span class="v">${m} de 150 min</span></div><div class="track"><div class="fill ${m >= 150 ? "ok" : ""}" style="width:${Math.min(100, m / 1.5)}%"></div></div></div>`}
+    <div class="btns"><button class="btn ${hecho ? "gh" : "am"}" data-a="t-ejer" data-k="${k}">${hecho ? "Hacer otra" : "Ver rutina"}</button>${campo ? "" : `<button class="btn gh" data-a="t-camine">Caminé aparte</button>`}</div></div>`;
+}
+const gFig = e => `<div class="g-fig">${(e.d || []).map(p => `<svg viewBox="0 0 100 70" aria-hidden="true"><path class="ps" d="M4 66.5H96"/>${e.x || ""}${p.x || ""}<circle cx="${p.h[0]}" cy="${p.h[1]}" r="5.5"/>${p.l.map(l => `<polyline points="${l.map(q => q.join(",")).join(" ")}"/>`).join("")}</svg>`).join("")}</div>`;
+let ej = null;
+function gTiempos(r, n) { // tramos de caminata en orden; los que se repiten se intercalan
+  const out = [], p = r.p; for (let i = 0; i < p.length; i++) { if (p[i][3][n] > 1 && p[i + 1]?.[3][n] === p[i][3][n]) { for (let j = 0; j < p[i][3][n]; j++) out.push([p[i][2][n], p[i][4]], [p[i + 1][2][n], p[i + 1][4].split(".")[0]]); i++; } else out.push([p[i][2][n], p[i][4]]); }
+  return out;
+}
+function gRutina(k) {
+  const r = G.RUTINAS[k]; if (!r) return;
+  gPara(); const n = prefs.nivel || 0; ej = { k, r, n, t0: now(), hechas: {}, seg: 0, corre: false };
+  const u = gUlt().filter(i => i.subs[0].id === k).slice(0, 2), sube = n < 2 && u.length === 2 && u.every(i => i.obs.includes(G.NIVELES[n]) && +(i.obs.match(/esfuerzo (\d+)/) || [0, 10])[1] <= 5);
+  openSheet("tejer", () => {
+    const n = ej.n;
+    $("#sheet").innerHTML = `<div class="sh-h"><h3>${r.n}</h3><button class="x" data-a="close-sheet" aria-label="Cerrar">×</button></div>
+      <div class="seg g-niv">${G.NIVELES.map((x, i) => `<button data-a="t-nivel" data-i="${i}" class="${i === n ? "on" : ""}">${x}</button>`).join("")}</div>
+      ${sube ? `<p class="hint">Tus dos últimas sesiones de esta rutina fueron cómodas. Prueba el nivel ${G.NIVELES[n + 1] || G.NIVELES[2]}.</p>` : ""}
+      <details class="g-seg" ${gUlt().length ? "" : "open"}><summary>Antes de empezar</summary><p class="hint">Consulta a un médico antes de seguir esta rutina si tienes una enfermedad del corazón, dolor de pecho, mareos, presión alta sin control, una lesión o una cirugía reciente. Para de inmediato si sientes dolor de pecho, falta de aire fuera de lo normal, mareo o dolor agudo. Si el dolor de pecho no cede, busca atención de emergencia.</p></details>
+      ${r.tipo === "cardio" ? gCardioHTML() : r.p.map((p, i) => gPasoHTML(p, i, n)).join("")}
+      <div class="g-reloj" id="gReloj" hidden></div>
+      <label class="fl" for="gEsf">Esfuerzo que sentiste</label><select class="fi" id="gEsf"><option value="">Elige del 1 al 10</option>${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}">${i + 1}${["", " · muy fácil", "", " · cómodo", "", " · exigente", "", " · duro", "", " · máximo"][i] || ""}</option>`).join("")}</select>
+      <p class="hint">Apunta a un esfuerzo de 5 a 7. Deberías terminar cada serie con fuerza para 2 repeticiones más.</p>
+      <div class="sh-act"><button class="btn am" data-a="t-esave" style="flex:1">Guardar sesión</button></div>`;
+    if (r.tipo === "cardio") gTick();
+  });
+  try { navigator.wakeLock?.request("screen").then(w => { if (ej) ej.wl = w; else w.release(); }).catch(() => {}); } catch (e) {}
+}
+function gPasoHTML([id, tipo, v, c, nota], i, n) {
+  const e = G.EJ[id], val = v[n], txt = tipo === "t" ? (val >= 60 ? `${val / 60} min` : `${val} s`) : `${val} repeticiones`;
+  return `<div class="g-ej"><div class="g-ejh"><b>${e.n}</b><span>${c[n] > 1 ? c[n] + " × " : ""}${txt}</span></div>${gFig(e)}<p>${e.c}</p><p class="hint"><b>Evita:</b> ${e.e}${e.f ? ` <b>Más fácil:</b> ${e.f}` : ""}</p>
+    <div class="g-ser">${Array.from({ length: c[n] }, (_, s) => `<button data-a="t-serie" data-i="${i}" data-s="${s}" data-t="${tipo === "t" ? val : 0}" data-d="${c[n] > 1 ? 1 : 0}">${tipo === "t" ? "▶ " : ""}${c[n] > 1 ? "Serie " + (s + 1) : tipo === "t" ? "Empezar" : "Hecho"}</button>`).join("")}</div></div>`;
+}
+function gCardioHTML() {
+  const s = gTiempos(ej.r, ej.n);
+  return `<div class="g-ej">${gFig(G.EJ.camina)}<div class="g-now"><div id="gQue">${esc(s[0][1])}</div><div class="t-reloj" id="gT">${mmss(s[0][0])}</div><div class="hint" id="gProx"></div></div>
+    <div class="btns"><button class="btn am" data-a="t-cardio" id="gCar">Empezar</button></div></div>
+    <p class="hint">Camina temprano o al atardecer, lleva agua y acorta la sesión si el calor te marea. Deja la pantalla encendida para sentir la vibración en cada cambio.</p>`;
+}
+function gSegs() { return ej.seg + (ej.corre ? (now() - ej.ini) / 1000 : 0); }
+function gTick() {
+  if (!ej || !$("#gT")) return;
+  const s = gTiempos(ej.r, ej.n); let t = gSegs(), i = 0; while (i < s.length && t >= s[i][0]) t -= s[i++][0];
+  if (ej.tramo !== undefined && ej.tramo !== i && ej.corre) buzz("ok"); ej.tramo = i;
+  if (i >= s.length) { ej.seg = s.reduce((a, x) => a + x[0], 0); ej.corre = false; clearInterval(ej.iv); $("#gQue").textContent = "Terminaste"; $("#gT").textContent = "0:00"; $("#gProx").textContent = "Elige tu esfuerzo y guarda."; $("#gCar").hidden = true; return; }
+  $("#gQue").textContent = s[i][1]; $("#gT").textContent = mmss(Math.ceil(s[i][0] - t)); $("#gProx").textContent = s[i + 1] ? `Tramo ${i + 1} de ${s.length}. Sigue: ${s[i + 1][1].split(":")[0].toLowerCase()}` : "Último tramo";
+}
+function gCardio() { if (ej.corre) { ej.seg = gSegs(); ej.corre = false; clearInterval(ej.iv); $("#gCar").textContent = "Seguir"; } else { ej.ini = now(); ej.corre = true; ej.iv = setInterval(gTick, 500); $("#gCar").textContent = "Pausar"; } gTick(); }
+function gCuenta(s, txt, fin) {
+  clearInterval(ej.iv); const hasta = now() + s * 1000, r = $("#gReloj");
+  const f = () => { const q = Math.ceil((hasta - now()) / 1000); if (!ej || !$("#gReloj")) return; if (q <= 0) { clearInterval(ej.iv); r.hidden = true; buzz("ok"); if (fin) fin(); return; } r.innerHTML = `<span>${esc(txt)}</span><b>${mmss(q)}</b><button data-a="t-salta">Saltar</button>`; };
+  r.hidden = false; ej.fin = fin; f(); ej.iv = setInterval(f, 250);
+}
+function gSerie(b) {
+  if (b.classList.contains("ok")) { b.classList.remove("ok"); delete ej.hechas[b.dataset.i + "-" + b.dataset.s]; return; }
+  const n = G.EJ[ej.r.p[b.dataset.i][0]].n, fin = () => { b.classList.add("ok"); ej.hechas[b.dataset.i + "-" + b.dataset.s] = 1; if (b.dataset.d === "1") gCuenta(ej.r.tipo === "movilidad" ? 15 : 60, "Descansa"); };
+  if (+b.dataset.t) gCuenta(+b.dataset.t, n, fin); else fin();
+}
+function gPara() { if (!ej) return; clearInterval(ej.iv); try { ej.wl?.release(); } catch (e) {} ej = null; }
+function gGuardarEj() {
+  const { k, r, n } = ej, tot = r.p.reduce((a, p) => a + p[3][n], 0), h = Object.keys(ej.hechas).length, car = r.tipo === "cardio", m = car ? Math.round(gSegs() / 60) : Math.max(1, Math.round((now() - ej.t0) / 60000));
+  if (car ? m < 1 : !h) { toast(car ? "Camina al menos un minuto antes de guardar" : "Marca las series que hiciste"); return; }
+  if (!$("#gEsf").value) { toast("Elige el esfuerzo del 1 al 10"); $("#gEsf").focus(); return; }
+  tPut(`turno-b-${today()}-eje`, { text: "Ejercicio", due: today(), done: true, doneAt: now(), prio: "baja", area: "Ejercicio", subs: [{ id: k, t: r.n, d: true }], obs: `${G.NIVELES[n]}, ${m} min, ${car ? "" : `${h} de ${tot} series, `}esfuerzo ${$("#gEsf").value} de 10` });
+  if (car) { // solo cuentan los tramos rápidos: son los de intensidad moderada
+    let t = gSegs(), q = 0; for (const [d, x] of gTiempos(r, n)) { const u = Math.min(d, Math.max(0, t)); if (x.startsWith("Rápido")) q += u; t -= d; }
+    if (q >= 60) gSumaMin(Math.round(q / 60));
+  }
+  closeSheet(); commit(); buzz("ok"); toast("Sesión guardada");
+}
+async function gCamine() { const v = await promptDlg("¿Cuántos minutos caminaste?", "Cuenta la caminata a paso rápido de hoy que hiciste fuera de la rutina.", "", "30"); if (v == null) return; const m = +v; if (!Number.isInteger(m) || m < 1 || m > 300) { toast("Escribe los minutos, de 1 a 300"); return; } gSumaMin(m); commit(); toast(`${m} minutos sumados`); }
+function gAccion(a, t) {
+  switch (a) {
+    case "t-prog": gPrograma(); return true;
+    case "t-lec": gLeccion(t.dataset.id, t.dataset.rep); return true;
+    case "t-op": { const i = +t.dataset.i; lec.sel[i] = lec.ops[i][+t.dataset.j]; gQuiz(); return true; }
+    case "t-modelo": gModelo(); return true;
+    case "t-lsave": gGuardarLec(); return true;
+    case "t-voz": { const u = new SpeechSynthesisUtterance(lec.l.voc[+t.dataset.i][0]); u.lang = "en-US"; u.rate = .85; speechSynthesis.cancel(); speechSynthesis.speak(u); return true; }
+    case "t-ejer": gRutina(t.dataset.k); return true;
+    case "t-nivel": prefs.nivel = ej.n = +t.dataset.i; savePrefs(); clearInterval(ej.iv); Object.assign(ej, { hechas: {}, seg: 0, corre: false, tramo: undefined }); sheetRender(); return true;
+    case "t-serie": gSerie(t); return true;
+    case "t-salta": { clearInterval(ej.iv); $("#gReloj").hidden = true; const f = ej.fin; ej.fin = null; if (f) f(); return true; }
+    case "t-cardio": gCardio(); return true;
+    case "t-esave": gGuardarEj(); return true;
+    case "t-camine": gCamine(); return true;
+  }
+  return false;
 }
 
 /* ---- editor de actividad ---- */

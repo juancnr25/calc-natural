@@ -13,3 +13,4 @@ Este repositorio también aloja el **Cuadernillo de apuntes** (actividades, cale
 - Para publicar una versión nueva del Cuadernillo, sube `CACHE` en `cuadernillo/sw.js`.
 - El keystore de firma está en `cuadernillo-android/keystore/`. Como el repositorio es público, cualquiera puede descargarlo; para una app personal es aceptable, pero no lo reutilices para apps que distribuyas.
 - **Turno 21x21:** pestaña con práctica diaria de charla en campo, bloques en descanso, tres metas y cierre con evidencia. Se guarda como actividades del cuaderno "Turno 21x21"; el audio queda solo en el equipo.
+- **Estudio y ejercicio:** 18 lecciones y 5 rutinas en `cuadernillo/guia.js`. Para agregar una lección, copia el formato de las existentes; la primera opción de cada pregunta es la correcta.
