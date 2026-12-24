@@ -21,17 +21,80 @@ import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
 
-/** Aviso diario calculado en el propio celular, sin internet. */
+/** Aviso diario y avisos con hora, calculados en el propio celular, sin internet. */
 public class Reminders extends BroadcastReceiver {
     static final String PREFS = "cuadernillo";
     private static final String ACTION_DAILY = "pe.jc.cuadernillo.DAILY";
     private static final String CHANNEL = "diario";
+    static final String EXTRA_ID = "cuad_id";
+    private static final String ACTION_TIMED = "pe.jc.cuadernillo.TIMED";
+    private static final String CHANNEL_TIMED = "hora";
+    private static final long GRACE = 6 * 3600 * 1000L; // si el celular estuvo apagado, avisa lo de las últimas 6 horas
 
     @Override
     public void onReceive(Context c, Intent i) {
         String a = i.getAction();
         if (ACTION_DAILY.equals(a)) notifyNow(c, false);
-        else schedule(c); // reinicio del teléfono o actualización de la app
+        else if (ACTION_TIMED.equals(a)) fireTimed(c);
+        else { schedule(c); scheduleTimed(c); } // reinicio, actualización de la app o cambio de hora
+    }
+
+    /* ---------- avisos con hora: se programa el más próximo y, al sonar, el siguiente ---------- */
+    private static long when(JSONObject o) {
+        String d = o.optString("d", ""), h = o.optString("h", "");
+        if (d.length() != 10 || h.length() != 5) return 0;
+        try { return new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).parse(d + " " + h).getTime(); } catch (Exception e) { return 0; }
+    }
+
+    static void scheduleTimed(Context c) {
+        SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        long now = System.currentTimeMillis(), next = 0;
+        try {
+            JSONArray arr = new JSONArray(p.getString("items", "[]"));
+            for (int k = 0; k < arr.length(); k++) {
+                long w = when(arr.getJSONObject(k));
+                if (w > now && (next == 0 || w < next)) next = w;
+            }
+        } catch (Exception ignored) { }
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        PendingIntent pi = PendingIntent.getBroadcast(c, 8, new Intent(c, Reminders.class).setAction(ACTION_TIMED), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        am.cancel(pi);
+        if (next == 0) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi);
+            else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi);
+        } catch (SecurityException e) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi);
+        }
+    }
+
+    private static void fireTimed(Context c) {
+        SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        long now = System.currentTimeMillis(), last = Math.max(p.getLong("timedAt", 0), now - GRACE);
+        boolean ok = Build.VERSION.SDK_INT < 33 || c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED;
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (ok && nm != null) {
+            if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel(CHANNEL_TIMED, "Avisos con hora", NotificationManager.IMPORTANCE_HIGH));
+            try {
+                JSONArray arr = new JSONArray(p.getString("items", "[]"));
+                for (int k = 0; k < arr.length(); k++) {
+                    JSONObject o = arr.getJSONObject(k);
+                    long w = when(o);
+                    if (w <= last || w > now + 1000) continue;
+                    String id = o.optString("id", ""), s = o.optString("s", "");
+                    Intent open = new Intent(c, MainActivity.class).putExtra(EXTRA_ID, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                    PendingIntent pi = PendingIntent.getActivity(c, id.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                    Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL_TIMED) : new Notification.Builder(c);
+                    String t = o.optString("t", "Actividad"), body = o.optString("h") + (s.isEmpty() ? "" : " · " + s);
+                    b.setSmallIcon(R.drawable.ic_stat).setContentTitle(t).setContentText(body)
+                            .setStyle(new Notification.BigTextStyle().bigText(body)).setColor(0xFFF5A623).setContentIntent(pi).setAutoCancel(true);
+                    nm.notify(1000 + (id.hashCode() & 0xFFFFF), b.build());
+                }
+            } catch (Exception ignored) { }
+        }
+        p.edit().putLong("timedAt", now + 1000).apply();
+        scheduleTimed(c);
     }
 
     static void schedule(Context c) {

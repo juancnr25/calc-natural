@@ -13,6 +13,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.print.PrintAttributes;
+import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
@@ -44,6 +46,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCb;
     private Uri cameraUri;
     private PermissionRequest micReq;
+    private volatile String shared; // texto compartido desde otra app, o "id:..." al tocar un aviso
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -97,7 +100,25 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> askMic(r));
             }
         });
+        readIntent(getIntent());
         web.loadUrl("https://" + HOST + "/assets/index.html");
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        readIntent(i); // onResume avisa a la página, que lo recoge con takeShared()
+    }
+
+    private void readIntent(Intent i) {
+        if (i == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        if (Intent.ACTION_SEND.equals(i.getAction())) {
+            CharSequence t = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            if (t != null && t.length() > 0) shared = t.length() > 8000 ? t.subSequence(0, 8000).toString() : t.toString();
+        } else if (i.getStringExtra(Reminders.EXTRA_ID) != null) {
+            shared = "id:" + i.getStringExtra(Reminders.EXTRA_ID);
+        }
     }
 
     /* ---------- micrófono para la práctica de charla (solo la página incluida en el APK) ---------- */
@@ -259,7 +280,33 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void updateItems(String json) {
+            if (json.equals(prefs().getString("items", ""))) return;
             prefs().edit().putString("items", json).apply();
+            Reminders.scheduleTimed(MainActivity.this);
+        }
+
+        /** Pide el permiso de notificaciones cuando una actividad tiene hora. */
+        @JavascriptInterface
+        public void ensureNotify() { askNotificationPermission(); }
+
+        @JavascriptInterface
+        public String takeShared() { String s = shared; shared = null; return s; }
+
+        @JavascriptInterface
+        public String version() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
+        }
+
+        /** Abre la impresión de Android, donde se puede guardar como PDF. */
+        @JavascriptInterface
+        public void print(final String name) {
+            runOnUiThread(() -> {
+                PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                if (pm == null) { toast("Este celular no permite imprimir"); return; }
+                try {
+                    pm.print(name, web.createPrintDocumentAdapter(name), new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
+                } catch (Exception e) { toast("No se pudo abrir la impresión: " + e.getMessage()); }
+            });
         }
 
         @JavascriptInterface

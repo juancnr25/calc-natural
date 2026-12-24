@@ -1,13 +1,14 @@
-/* Cuadernillo de apuntes v4 · vanilla JS, offline-first, Supabase por usuario */
+/* Cuadernillo de apuntes v5 · vanilla JS, offline-first, Supabase por usuario */
 (() => {
 "use strict";
-const VERSION = "4.3.2";
+const VERSION = "5.0.0";
 const CFG = window.CUAD_CONFIG || {};
 const LS = { state:"cuad_state_v4", session:"cuad_session_v4", prefs:"cuad_prefs_v4",
              legacy:"libreta_auditoria_v1", legacyCfg:"cuadernillo_sync_cfg", legacyHap:"cuadernillo_hap" };
 
 /* ---------- utilidades ---------- */
 const $ = s => document.querySelector(s);
+const safeId = v => String(v ?? "").replace(/[^\w.:-]/g, "").slice(0, 80); // ids que llegan de archivos importados
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const now = () => Date.now();
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -44,6 +45,7 @@ const I = {
   pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>',
   cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   rep: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>',
+  sol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>',
   list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h12M9 12h12M9 18h12"/><path d="m3 6 1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2"/></svg>',
   cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   kpi: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
@@ -53,7 +55,7 @@ const I = {
 };
 
 /* ---------- preferencias ---------- */
-const prefs = Object.assign({ hap: true, view: "list", filter: "all", calMode: "month", kpiScope: "nb",
+const prefs = Object.assign({ hap: true, smart: true, view: "hoy", filter: "all", calMode: "month", kpiScope: "nb",
   push: false, pushHour: 7, url: "", key: "", lastPrio: "media" }, lsGet(LS.prefs, {}));
 (() => { // herencia de versiones anteriores
   const lh = lsGet(LS.legacyHap, null); if (lh === false && !localStorage.getItem(LS.prefs)) prefs.hap = false;
@@ -75,7 +77,8 @@ function normItem(it) {
     due: it.due || null, done: !!it.done, doneAt: it.done ? (it.doneAt || null) : null,
     created: it.created || now(), updated: it.updated || now(), deleted: !!it.deleted,
     resp: String(it.resp || ""), area: String(it.area || ""), obs: String(it.obs || ""),
-    subs: Array.isArray(it.subs) ? it.subs.map(x => ({ id: x.id || uid(), t: String(x.t || ""), d: !!x.d })) : [],
+    time: it.due && /^([01]\d|2[0-3]):[0-5]\d$/.test(it.time || "") ? it.time : null, recDay: it.recDay >= 1 && it.recDay <= 31 ? +it.recDay : null,
+    subs: Array.isArray(it.subs) ? it.subs.map(x => ({ id: safeId(x.id) || uid(), t: String(x.t || ""), d: !!x.d })) : [],
     rec: REC[it.rec] ? it.rec : null, recNext: it.recNext || null,
     photo: it.photo && (it.photo.path || it.photo.pending) ? { path: it.photo.path || null, v: it.photo.v || 0, pending: !!it.photo.pending } : null
   };
@@ -107,6 +110,7 @@ function loadState() {
   }
   return emptyState();
 }
+const HUERFANO = !localStorage.getItem(LS.state) && !localStorage.getItem(LS.legacy);
 let S = loadState();
 
 const nbList = () => Object.values(S.nbs).filter(n => !n.deleted).sort((a, b) => a.created - b.created);
@@ -120,9 +124,43 @@ function curNb() {
   return n;
 }
 const itemsOf = nbId => Object.values(S.items).filter(i => !i.deleted && i.nb === nbId);
+const esRegistro = i => i.id.startsWith("turno-") && !i.id.startsWith("turno-m-"); // prácticas, lecciones, bloques: salen siempre "a tiempo" e inflarían los indicadores
+const workItems = () => allItems().filter(i => !esRegistro(i));
 const allItems = () => { const live = new Set(nbList().map(n => n.id)); return Object.values(S.items).filter(i => !i.deleted && live.has(i.nb)); };
 
-function persist() { if (!lsSet(LS.state, S)) toast("Memoria del equipo llena: exporta un respaldo"); }
+/* Cada escritura deja una marca. Si otra pestaña escribió después, se combinan sus cambios antes de guardar. */
+const REV = "cuad_rev";
+let rev = (() => { try { return localStorage.getItem(REV); } catch (e) { return null; } })(), espejoT = null;
+function mezclaLocal(o) {
+  if (!o || o.v !== 4) return false;
+  let ch = false;
+  for (const k of ["nbs", "items"]) for (const id in o[k] || {}) {
+    const a = S[k][id], b = o[k][id];
+    if (!a || (b.updated || 0) > (a.updated || 0)) { S[k][id] = b; if (o.dirty?.[id]) S.dirty[id] = o.dirty[id]; ch = true; }
+  }
+  if (o.photoDel?.length) S.photoDel = [...new Set([...S.photoDel, ...o.photoDel])];
+  if (o.owner && !S.owner) S.owner = o.owner;
+  return ch;
+}
+function persist() {
+  let otra = null; try { otra = localStorage.getItem(REV); } catch (e) {}
+  if (otra !== rev && otra) mezclaLocal(lsGet(LS.state, null));
+  if (lsSet(LS.state, S)) { rev = uid(); try { localStorage.setItem(REV, rev); } catch (e) {} }
+  else toast("Memoria del equipo llena: exporta un respaldo");
+  clearTimeout(espejoT); espejoT = setTimeout(() => idbPut("__estado", { s: JSON.stringify(S), at: now() }).catch(() => {}), 1500);
+}
+window.addEventListener("storage", e => {
+  if (e.key === LS.state && e.newValue) { let o = null; try { o = JSON.parse(e.newValue); } catch (x) {} try { rev = localStorage.getItem(REV); } catch (x) {} if (mezclaLocal(o)) renderAll(); }
+  else if (e.key === LS.session) { session = lsGet(LS.session, null); if (sheetKind === "settings") renderSettings(); sync(); }
+});
+async function rescate() { // el navegador borró el almacén principal, pero la copia interna sigue
+  if (allItems().length || !HUERFANO) return;
+  const c = await idbGet("__estado").catch(() => null); if (!c?.s) return;
+  let o; try { o = JSON.parse(c.s); } catch (e) { return; }
+  if (o.v !== 4 || !Object.values(o.items).some(i => !i.deleted)) return;
+  const auto = S.active; o.photoDel = o.photoDel || []; S = o; if (S.nbs[auto]?.auto) delete S.nbs[auto];
+  persist(); renderAll(); toast("Recuperé tus actividades de la copia interna");
+}
 function touch(rec, kind) { rec.updated = Math.max(now(), (rec.updated || 0) + 1); S.dirty[rec.id] = kind; }
 function pruneAutoNbs() {
   let n = 0;
@@ -138,12 +176,17 @@ function commit() { persist(); renderAll(); schedulePush(); }
 const stOf = (it, t = today()) => it.done ? "done" : (it.due && it.due < t) ? "over" : it.due === t ? "today" : "pend";
 const onTime = it => (!it.done || !it.due || !it.doneAt) ? null : tsToYmd(it.doneAt) <= it.due;
 const lateDays = it => (!it.done || !it.due || !it.doneAt) ? 0 : Math.max(0, diffDays(tsToYmd(it.doneAt), it.due));
-function nextDue(due, rec) {
-  const base = due || today();
+/* Siguiente fecha posterior a la tentativa y al día en que se cerró: una tarea atrasada no renace vencida. */
+function nextDue(due, rec, day, cerrada) {
+  const base = due || today(), piso = cerrada && cerrada > base ? cerrada : base;
+  let d = pasoRec(base, rec, day); while (d && d <= piso) d = pasoRec(d, rec, day);
+  return d;
+}
+function pasoRec(base, rec, dia) {
   if (rec === "d") return addDays(base, 1);
   if (rec === "w") return addDays(base, 7);
   if (rec === "l") { let d = addDays(base, 1); while ([0, 6].includes(parseYmd(d).getDay())) d = addDays(d, 1); return d; }
-  if (rec === "m") { const d = parseYmd(base), day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + 1);
+  if (rec === "m") { const d = parseYmd(base), day = dia || d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + 1);
     d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return ymd(d); }
   return null;
 }
@@ -152,11 +195,16 @@ function setDone(it, done, dateStr) {
   if (done && it.rec) {
     const nx = it.recNext && S.items[it.recNext];
     if (!nx || nx.deleted) {
-      const n = normItem({ ...it, id: uid(), done: false, doneAt: null, due: nextDue(it.due, it.rec), created: now(),
+      const n = normItem({ ...it, id: uid(), done: false, doneAt: null, due: nextDue(it.due, it.rec, it.recDay, tsToYmd(it.doneAt)), created: now(),
+        recDay: it.rec === "m" ? it.recDay || parseYmd(it.due || today()).getDate() : null,
         photo: null, recNext: null, obs: "", subs: it.subs.map(s => ({ id: uid(), t: s.t, d: false })) });
       S.items[n.id] = n; touch(n, "item"); it.recNext = n.id;
       toast(`Siguiente repetición creada: ${pretty(n.due)}`);
     }
+  } else if (!done && it.recNext) { // se marcó por error: quita la repetición si nadie la tocó
+    const nx = S.items[it.recNext];
+    if (nx && !nx.deleted && !nx.done && nx.updated - nx.created < 60) { nx.deleted = true; touch(nx, "item"); }
+    if (!nx || nx.deleted) it.recNext = null;
   }
 }
 function toggle(id) {
@@ -168,7 +216,7 @@ function toggle(id) {
 function delItem(id) {
   const it = S.items[id]; if (!it) return;
   it.deleted = true; touch(it, "item"); buzz("warn"); commit();
-  toast("Actividad eliminada", { label: "Deshacer", fn: () => { it.deleted = false; touch(it, "item"); commit(); } });
+  toast("Actividad eliminada", { label: "Deshacer", fn: () => { const x = S.items[id]; if (!x) return; x.deleted = false; touch(x, "item"); commit(); } });
 }
 function addItem(fields) {
   const nb = fields.nb || curNb().id;
@@ -198,12 +246,12 @@ document.addEventListener("input", e => { if (e.target.matches("input,textarea")
 
 /* ---------- toast y diálogos ---------- */
 let toastT;
-function toast(msg, action) {
+function toast(msg, action, ms) {
   const t = $("#toast");
   t.innerHTML = `<span>${esc(msg)}</span>` + (action ? `<button>${esc(action.label)}</button>` : "");
   if (action) t.querySelector("button").onclick = () => { action.fn(); t.classList.remove("show"); };
   t.classList.add("show"); clearTimeout(toastT);
-  toastT = setTimeout(() => t.classList.remove("show"), action ? 5200 : 2600);
+  toastT = setTimeout(() => t.classList.remove("show"), ms || (action ? 5200 : 2600));
 }
 let dlgResolve = null;
 function dialog({ title, msg = "", input = null, buttons, col = false }) {
@@ -212,7 +260,7 @@ function dialog({ title, msg = "", input = null, buttons, col = false }) {
     dlgResolve = res;
     const d = $("#dlg");
     d.innerHTML = `<h3>${esc(title)}</h3>${msg ? `<p>${esc(msg)}</p>` : ""}` +
-      (input ? `<input class="fi" id="dlgIn" value="${esc(input.value || "")}" placeholder="${esc(input.placeholder || "")}" enterkeyhint="done">` : "") +
+      (input ? `<input class="fi" id="dlgIn" type="${input.type || "text"}" value="${esc(input.value || "")}" placeholder="${esc(input.placeholder || "")}" enterkeyhint="done">` : "") +
       `<div class="btns ${col ? "col" : ""}">${buttons.map((b, i) => `<button class="btn ${b.kind || "gh"}" data-i="${i}">${esc(b.label)}</button>`).join("")}</div>`;
     const finish = v => { $("#dlgBg").classList.remove("open"); const r = dlgResolve; dlgResolve = null; if (r) r(v); };
     d.querySelectorAll("[data-i]").forEach(b => b.onclick = () => {
@@ -234,21 +282,46 @@ const promptDlg = (title, msg, value = "", placeholder = "") =>
 /* ---------- hoja inferior / modal ---------- */
 let sheetKind = null, sheetRender = null, sheetOpen = false;
 function openSheet(kind, fn) {
+  if (!sheetOpen) foco = document.activeElement;
   sheetKind = kind; sheetRender = fn; fn();
   if (!sheetOpen) { history.pushState({ cuadSheet: 1 }, ""); sheetOpen = true; }
-  $("#sheetBg").classList.add("open");
-  $("#sheet").scrollTop = 0;
+  $("#sheetBg").classList.add("open"); document.body.classList.add("modal");
+  const sh = $("#sheet"); sh.scrollTop = 0; sh.setAttribute("aria-label", sh.querySelector("h3")?.textContent || "Ventana"); sh.focus({ preventScroll: true });
+  formIni = JSON.stringify(formVals());
 }
 function hideSheet() {
+  guardaDescarte();
   gPara(); lec = null; if ("speechSynthesis" in window) speechSynthesis.cancel();
   if (tr) { tStopRec(); if (tr.url) URL.revokeObjectURL(tr.url); tr = null; }
   sheetOpen = false; sheetKind = null; sheetRender = null; draft = null;
-  $("#sheetBg").classList.remove("open"); $("#sheet").innerHTML = "";
+  $("#sheetBg").classList.remove("open"); $("#sheet").innerHTML = ""; document.body.classList.remove("modal");
+  if (foco && document.contains(foco)) foco.focus({ preventScroll: true }); foco = null;
 }
+/* El gesto de atrás cierra la hoja: lo que escribiste se puede recuperar. */
+const FORMS = { tmetas: 1, tcierre: 1, tprac: 1 };
+let foco = null, formIni = "";
+const formVals = () => [...$("#sheet").querySelectorAll("input[id],textarea[id],select[id]")].map(e => [e.id, e.value]);
+const borradorDe = d => JSON.stringify([d.it, d.real, d.photoChanged]);
+function guardaDescarte() {
+  if (sheetKind === "item" && draft && !draft.guardado && $("#eText")) {
+    readDraft(); const d = draft; if (borradorDe(d) === d.ini || !d.it.text.trim()) return;
+    setTimeout(() => toast("Cerraste sin guardar", { label: "Recuperar", fn: () => { draft = d; openSheet("item", renderEditor); } }, 9000), 30);
+  } else if (FORMS[sheetKind] && !guardaDescarte.ok && JSON.stringify(formVals()) !== formIni) {
+    const v = formVals(), k = sheetKind, re = reabre;
+    if (re) setTimeout(() => toast("Cerraste sin guardar", { label: "Recuperar", fn: () => { re(); v.forEach(([id, x]) => { const e = document.getElementById(id); if (e) e.value = x; }); } }, 9000), 30);
+  }
+  guardaDescarte.ok = false;
+}
+let reabre = null;
 function closeSheet() { if (!sheetOpen) return; if (history.state && history.state.cuadSheet) history.back(); else hideSheet(); }
 window.addEventListener("popstate", () => { if (sheetOpen) hideSheet(); });
 $("#sheetBg").addEventListener("click", e => { if (e.target.id === "sheetBg" && !["item", "tlec", "tejer", "tprac", "tcierre", "tmetas"].includes(sheetKind)) closeSheet(); });
 document.addEventListener("keydown", e => {
+  if (e.key === "Tab" && (sheetOpen || $("#dlgBg").classList.contains("open"))) { // el foco no sale de la ventana abierta
+    const c = $("#dlgBg").classList.contains("open") ? $("#dlg") : $("#sheet"), l = [...c.querySelectorAll("button,input,select,textarea,a[href],summary")].filter(x => !x.disabled && x.offsetParent);
+    if (l.length) { const p = l[0], u = l[l.length - 1], f = document.activeElement; if (e.shiftKey && (f === p || !c.contains(f) || f === c)) { e.preventDefault(); u.focus(); } else if (!e.shiftKey && (f === u || !c.contains(f))) { e.preventDefault(); p.focus(); } }
+    return;
+  }
   if (e.key !== "Escape") return;
   if ($("#dlgBg").classList.contains("open")) { $("#dlgBg").click(); return; }
   if ($("#lightbox").classList.contains("open")) { $("#lightbox").classList.remove("open"); return; }
@@ -309,10 +382,13 @@ const cloudReady = () => !!(sbUrl() && sbKey());
 let session = lsGet(LS.session, null);
 const signedIn = () => !!(session && session.access_token && session.user);
 
+/* Con señal débil una petición puede quedar colgada para siempre: se corta y se reintenta después. */
+function pide(url, opt = {}, ms = 25000) { const c = new AbortController(); setTimeout(() => c.abort(), ms); return fetch(url, { ...opt, signal: c.signal }); }
+const msgErr = e => e?.name === "AbortError" ? "la conexión tardó demasiado" : e instanceof TypeError ? "no hay respuesta del servidor" : e?.message || "falla desconocida";
 async function authReq(path, body, bearer) {
   const h = { apikey: sbKey(), "Content-Type": "application/json" };
   if (bearer) h.Authorization = "Bearer " + bearer;
-  const r = await fetch(sbUrl() + "/auth/v1/" + path, { method: body ? "POST" : "GET", headers: h, body: body ? JSON.stringify(body) : undefined });
+  const r = await pide(sbUrl() + "/auth/v1/" + path, { method: body ? "POST" : "GET", headers: h, body: body ? JSON.stringify(body) : undefined });
   let j = {}; try { j = await r.json(); } catch (e) {}
   if (!r.ok) { const e = new Error(j.msg || j.error_description || j.message || ("HTTP " + r.status)); e.status = r.status; throw e; }
   return j;
@@ -340,9 +416,9 @@ async function token() {
 async function api(path, { method = "GET", body, headers = {}, raw = false } = {}, retry = true) {
   const t = await token();
   const isBlob = body instanceof Blob;
-  const r = await fetch(sbUrl() + path, { method,
+  const r = await pide(sbUrl() + path, { method,
     headers: { apikey: sbKey(), Authorization: "Bearer " + t, ...(body != null && !isBlob ? { "Content-Type": "application/json" } : {}), ...headers },
-    body: body == null ? undefined : isBlob ? body : JSON.stringify(body) });
+    body: body == null ? undefined : isBlob ? body : JSON.stringify(body) }, isBlob || raw ? 90000 : 25000);
   if (r.status === 401 && retry) { await refreshSession(); return api(path, { method, body, headers, raw }, false); }
   if (!r.ok) { let m = "HTTP " + r.status; try { const j = await r.json(); m = j.message || j.msg || j.error || m; } catch (e) {} throw new Error(m); }
   if (raw) return r;
@@ -368,13 +444,15 @@ async function loginWithKey() {
     try { j = await authReq("token?grant_type=password", c); }
     catch (e) {
       if (e.status !== 400) throw e;
-      const r = await fetch(sbUrl() + "/functions/v1/cuad-cuenta", { method: "POST", headers: { apikey: sbKey(), "Content-Type": "application/json" }, body: JSON.stringify(c) });
+      if (!await confirmDlg("No encuentro esa clave", "Ninguna cuenta usa la clave que escribiste. Si ya sincronizas otro equipo, revisa mayúsculas, espacios y números.\n\nCrea una cuenta nueva solo si este es tu primer equipo.", "Crear cuenta nueva")) return;
+      if (k.length < 10) { toast("Para una cuenta nueva usa 10 caracteres o más"); return; }
+      const r = await pide(sbUrl() + "/functions/v1/cuad-cuenta", { method: "POST", headers: { apikey: sbKey(), "Content-Type": "application/json" }, body: JSON.stringify(c) });
       if (!r.ok) { let m = "HTTP " + r.status; try { m = (await r.json()).error || m; } catch (x) {} throw new Error(m); }
       j = await authReq("token?grant_type=password", c);
     }
     saveSession(j); buzz("ok");
     await afterLogin();
-  } catch (e) { toast("No se pudo conectar: " + e.message); }
+  } catch (e) { toast("No se pudo conectar: " + msgErr(e)); }
   finally { auth.busy = false; if (sheetKind === "settings") renderSettings(); }
 }
 async function sendCode() {
@@ -386,7 +464,7 @@ async function sendCode() {
     await authReq(`otp?redirect_to=${redirect}`, { email, create_user: true });
     auth.sent = true; toast("Código enviado a " + email);
   } catch (e) {
-    toast(/rate|seconds|limit/i.test(e.message) ? "Espera un momento antes de pedir otro código" : "No se pudo enviar: " + e.message);
+    toast(/rate|seconds|limit/i.test(e.message) ? "Espera un momento antes de pedir otro código" : "No se pudo enviar: " + msgErr(e));
   } finally { auth.busy = false; renderSettings(); }
 }
 function parseMagicLink(raw) { // acepta el enlace "Sign in" del correo pegado tal cual
@@ -440,7 +518,7 @@ async function afterLogin() {
 }
 async function signOut() {
   if (!await confirmDlg("Cerrar sesión", "Tus actividades quedan guardadas en este equipo y en la nube.", "Cerrar sesión", true)) return;
-  try { await fetch(sbUrl() + "/auth/v1/logout", { method: "POST", headers: { apikey: sbKey(), Authorization: "Bearer " + session.access_token } }); } catch (e) {}
+  try { await pide(sbUrl() + "/auth/v1/logout", { method: "POST", headers: { apikey: sbKey(), Authorization: "Bearer " + session.access_token } }, 6000); } catch (e) {}
   if (prefs.push) await disablePush(true).catch(() => {});
   session = null; localStorage.removeItem(LS.session);
   setSync("local", "Inicia sesión para sincronizar"); renderSettings();
@@ -453,7 +531,7 @@ function setSync(st, msg) { sync$.st = st; if (msg) sync$.msg = msg; renderPills
 function schedulePush() { if (!signedIn()) return; clearTimeout(pushT); pushT = setTimeout(() => sync(), 1400); }
 function itemData(it) {
   return { nb: it.nb, text: it.text, prio: it.prio, due: it.due, done: it.done, doneAt: it.doneAt, created: it.created,
-    resp: it.resp, area: it.area, obs: it.obs, subs: it.subs, rec: it.rec, recNext: it.recNext,
+    resp: it.resp, area: it.area, obs: it.obs, subs: it.subs, rec: it.rec, recNext: it.recNext, time: it.time, recDay: it.recDay,
     photo: it.photo && it.photo.path && !it.photo.pending ? { path: it.photo.path, v: it.photo.v } : null };
 }
 async function sync({ quiet = true } = {}) {
@@ -464,14 +542,15 @@ async function sync({ quiet = true } = {}) {
   syncing = true; setSync("busy", "Sincronizando…");
   try {
     await pull();
-    await uploadPhotos();
+    const fotos = await uploadPhotos(); // una foto que falla no detiene el resto
     await pushDirty();
     await deletePhotos();
-    await autoSnapshot();
-    sync$.last = now(); setSync("ok", "Sincronizado a las " + timeStr(now()));
+    await autoSnapshot().catch(() => {});
+    sync$.last = now(); setSync("ok", "Sincronizado a las " + timeStr(now()) + (fotos.n ? `. ${fotos.n} foto${fotos.n > 1 ? "s" : ""} sin subir: ${fotos.m}` : ""));
+    if (fotos.n && !quiet) toast(`${fotos.n} foto${fotos.n > 1 ? "s" : ""} sin subir: ${fotos.m}`);
   } catch (e) {
-    setSync("err", "Error: " + e.message);
-    if (!quiet) toast("No se pudo sincronizar: " + e.message);
+    setSync("err", "No se pudo sincronizar: " + msgErr(e) + ". Reintento en unos segundos.");
+    if (!quiet) toast("No se pudo sincronizar: " + msgErr(e));
   } finally {
     syncing = false;
     if (again) { again = false; setTimeout(() => sync(), 300); }
@@ -508,16 +587,23 @@ function mergeRemote(r) {
   return true;
 }
 async function uploadPhotos() {
-  const pend = Object.values(S.items).filter(i => !i.deleted && i.photo && i.photo.pending);
-  for (const it of pend) {
-    const rec = await idbGet(it.id).catch(() => null);
+  const pend = Object.values(S.items).filter(i => !i.deleted && i.photo && i.photo.pending).map(i => i.id), mal = { n: 0, m: "" };
+  for (const id of pend) {
+    const rec = await idbGet(id).catch(() => null);
+    let it = S.items[id]; if (!it?.photo?.pending) continue;
     if (!rec || !rec.blob) { it.photo = null; touch(it, "item"); continue; }
-    const path = `${session.user.id}/${it.id}.jpg`;
-    await api(`/storage/v1/object/evidencias/${path}`, { method: "POST", body: rec.blob,
-      headers: { "Content-Type": "image/jpeg", "x-upsert": "true", "cache-control": "no-cache" } });
+    const path = `${session.user.id}/${safeId(id)}-${rec.v}.jpg`; // cada foto tiene su archivo: reemplazar nunca pisa ni borra la nueva
+    try {
+      await api(`/storage/v1/object/evidencias/${path}`, { method: "POST", body: rec.blob,
+        headers: { "Content-Type": "image/jpeg", "x-upsert": "true", "cache-control": "max-age=31536000" } });
+    } catch (e) { mal.n++; mal.m = msgErr(e); continue; }
+    it = S.items[id];
+    if (!it?.photo || it.photo.v !== rec.v) { S.photoDel.push(path); continue; } // la cambiaste mientras subía
+    if (it.photo.path && it.photo.path !== path) S.photoDel.push(it.photo.path);
     it.photo = { path, v: rec.v, pending: false }; touch(it, "item");
   }
   if (pend.length) persist();
+  return mal;
 }
 async function pushDirty() {
   const ids = Object.keys(S.dirty); if (!ids.length) return;
@@ -538,9 +624,10 @@ async function pushDirty() {
 }
 async function deletePhotos() {
   if (!S.photoDel || !S.photoDel.length) return;
-  const list = S.photoDel.slice();
-  await api("/storage/v1/object/evidencias", { method: "DELETE", body: { prefixes: list } }).catch(() => {});
-  S.photoDel = S.photoDel.filter(p => !list.includes(p)); persist();
+  const uso = new Set(Object.values(S.items).filter(i => !i.deleted && i.photo?.path).map(i => i.photo.path));
+  const list = S.photoDel.filter(p => !uso.has(p));
+  if (list.length) try { await api("/storage/v1/object/evidencias", { method: "DELETE", body: { prefixes: list } }); } catch (e) { return; }
+  S.photoDel = S.photoDel.filter(p => !list.includes(p) && !uso.has(p)); persist();
 }
 
 /* ---- historial de versiones ---- */
@@ -620,7 +707,7 @@ async function testPush() {
 }
 function renderBadge() {
   if (NATIVE) { // el APK calcula el aviso diario con estas fechas, sin internet
-    try { NATIVE.updateItems(JSON.stringify(allItems().filter(i => !i.done && i.due).map(i => ({ t: i.text, d: i.due })))); } catch (e) {}
+    try { NATIVE.updateItems(JSON.stringify(allItems().filter(i => !i.done && i.due).map(i => ({ t: i.text, d: i.due, h: i.time || "", id: i.id, s: [i.area, i.resp].filter(Boolean).join(" · ") })))); } catch (e) {}
     return;
   }
   if (!("setAppBadge" in navigator)) return;
@@ -631,17 +718,17 @@ function renderBadge() {
 /* =====================================================================
    RENDER
    ===================================================================== */
-const VIEWS = [["list", "Lista", I.list], ["cal", "Calendario", I.cal], ["kpi", "Indicadores", I.kpi], ["turno", "Turno", I.rep]];
+const VIEWS = [["hoy", "Hoy", I.sol], ["list", "Lista", I.list], ["cal", "Calendario", I.cal], ["turno", "Turno", I.rep], ["kpi", "Indicadores", I.kpi]];
 function renderNav() {
-  $("#snav").innerHTML = VIEWS.map(([v, l, ic]) => `<button data-a="view" data-v="${v}" class="${prefs.view === v ? "on" : ""}">${ic}${l}</button>`).join("");
-  $("#tabbar").innerHTML = VIEWS.map(([v, l, ic]) => `<button data-a="view" data-v="${v}" class="${prefs.view === v ? "on" : ""}">${ic}<span>${l}</span></button>`).join("")
-    + `<button data-a="settings">${I.gear}<span>Ajustes</span></button>`;
-  $("#gearSide").innerHTML = I.gear;
-  ["list", "cal", "kpi", "turno"].forEach(v => $("#v" + v[0].toUpperCase() + v.slice(1)).hidden = prefs.view !== v);
+  const b = tag => VIEWS.map(([v, l, ic]) => `<button data-a="view" data-v="${v}" ${prefs.view === v ? 'class="on" aria-current="page"' : ""}>${ic}${tag ? `<span>${l}</span>` : l}</button>`).join("");
+  $("#snav").innerHTML = b(false); $("#tabbar").innerHTML = b(true);
+  $("#gearSide").innerHTML = $("#gearTop").innerHTML = I.gear;
+  VIEWS.forEach(([v]) => { $("#v" + v[0].toUpperCase() + v.slice(1)).hidden = prefs.view !== v; });
   document.body.classList.toggle("no-fab", prefs.view === "kpi" || prefs.view === "turno");
+  document.body.classList.toggle("v-global", prefs.view === "hoy" || prefs.view === "turno"); // ahí no aplica elegir cuaderno
 }
-function setView(v) { prefs.view = v; savePrefs(); renderNav(); renderView(); window.scrollTo({ top: 0 }); }
-function renderView() { if (prefs.view === "cal") renderCal(); else if (prefs.view === "kpi") renderKpi(); else if (prefs.view === "turno") { if (document.activeElement?.id !== "tIng" || sheetOpen) renderTurno(); } else renderList(); }
+function setView(v) { if (sel) { sel = null; renderSel(); } prefs.view = v; savePrefs(); renderNav(); renderView(); window.scrollTo({ top: 0 }); }
+function renderView() { if (prefs.view === "cal") renderCal(); else if (prefs.view === "kpi") renderKpi(); else if (prefs.view === "hoy") renderHoy(); else if (prefs.view === "turno") { if (document.activeElement?.id !== "tIng" || sheetOpen) renderTurno(); } else renderList(); }
 function renderAll() {
   renderNbs(); renderPills(); renderView(); renderBadge();
   if (sheetKind === "day" && sheetRender) sheetRender();
@@ -656,11 +743,11 @@ function renderPills() {
 function renderNbs() {
   const cur = curNb().id, list = nbList();
   const cnt = n => { const it = itemsOf(n.id); return `${it.filter(i => !i.done).length}/${it.length}`; };
-  $("#nbsSide").innerHTML = list.map(n => `<div class="nb ${n.id === cur ? "on" : ""}" data-a="nb" data-id="${n.id}" role="button" tabindex="0">
+  $("#nbsSide").innerHTML = list.map(n => `<div class="nb ${n.id === cur ? "on" : ""}" data-a="nb" data-id="${esc(n.id)}" role="button" tabindex="0">
       <span class="nm">${esc(n.name)}</span><span class="ct">${cnt(n)}</span>
-      <button class="mo" data-a="nbmenu" data-id="${n.id}" aria-label="Opciones">⋯</button></div>`).join("");
-  $("#nbsTop").innerHTML = list.map(n => `<div class="chip ${n.id === cur ? "on" : ""}" data-a="nb" data-id="${n.id}" role="button" tabindex="0">
-      ${esc(n.name)} <span class="ct">${cnt(n)}</span>${n.id === cur ? `<button class="mo" data-a="nbmenu" data-id="${n.id}" aria-label="Opciones">⋯</button>` : ""}</div>`).join("")
+      <button class="mo" data-a="nbmenu" data-id="${esc(n.id)}" aria-label="Opciones">⋯</button></div>`).join("");
+  $("#nbsTop").innerHTML = list.map(n => `<div class="chip ${n.id === cur ? "on" : ""}" data-a="nb" data-id="${esc(n.id)}" role="button" tabindex="0">
+      ${esc(n.name)} <span class="ct">${cnt(n)}</span>${n.id === cur ? `<button class="mo" data-a="nbmenu" data-id="${esc(n.id)}" aria-label="Opciones">⋯</button>` : ""}</div>`).join("")
     + `<button class="chip add" data-a="newnb">+ Cuaderno</button>`;
 }
 
@@ -694,14 +781,14 @@ function passFilter(it, f, t) {
   if (f === "done") return it.done;
   return true;
 }
-function rowHTML(it) {
+function rowHTML(it, o = {}) {
   const t = today(), st = stOf(it, t), ch = [];
   ch.push(`<span class="tag ${it.prio}">${it.prio}</span>`);
   if (it.due) {
-    if (st === "over") ch.push(`<span class="ch over">Venció ${short(it.due)} · ${diffDays(t, it.due)}d</span>`);
-    else if (st === "today") ch.push(`<span class="ch today">Hoy</span>`);
-    else ch.push(`<span class="ch">Tent. ${short(it.due)}</span>`);
-  }
+    const h = it.time ? " " + it.time : "", x = st === "over" ? ["over", `Venció ${short(it.due)} · ${diffDays(t, it.due)}d`] : st === "today" ? ["today", "Hoy" + h] : ["", `Tent. ${short(it.due)}${h}`];
+    ch.push(it.done ? `<span class="ch">${x[1]}</span>` : `<button class="ch ${x[0]}" data-a="pos" data-id="${esc(it.id)}" aria-label="${x[1]}. Reprogramar">${x[1]}</button>`);
+  } else if (!it.done && o.nb) ch.push(`<button class="ch" data-a="pos" data-id="${esc(it.id)}">Poner fecha</button>`);
+  if (o.nb && S.nbs[it.nb]) ch.push(`<span class="ch nbc"><span class="t">${esc(S.nbs[it.nb].name)}</span></span>`);
   if (it.done && it.doneAt) {
     const late = lateDays(it);
     ch.push(`<span class="ch real">Real ${short(tsToYmd(it.doneAt))}${late ? `<span class="late"> · +${late}d</span>` : it.due ? " · en plazo" : ""}</span>`);
@@ -712,17 +799,18 @@ function rowHTML(it) {
   if (it.photo) ch.push(`<span class="ch">${I.cam}</span>`);
   if (it.obs) ch.push(`<span class="ch">${I.note}</span>`);
   if (it.rec) ch.push(`<span class="ch">${I.rep}${REC[it.rec]}</span>`);
-  return `<div class="act p-${it.prio} ${it.done ? "done" : ""}" data-a="open" data-id="${it.id}" role="button" tabindex="0">
-    <button class="chk" data-a="toggle" data-id="${it.id}" aria-label="${it.done ? "Marcar pendiente" : "Marcar desarrollada"}">${I.check}</button>
+  return `<div class="act p-${it.prio} ${it.done ? "done" : ""} ${sel?.has(it.id) ? "sel" : ""}" data-a="open" data-id="${esc(it.id)}" role="button" tabindex="0">
+    <button class="chk" data-a="toggle" data-id="${esc(it.id)}" aria-label="${it.done ? "Marcar pendiente" : "Marcar desarrollada"}">${I.check}</button>
     <div class="ab"><div class="at">${esc(it.text)}</div><div class="am-row">${ch.join("")}</div></div>
-    <button class="del" data-a="del" data-id="${it.id}" aria-label="Eliminar">${I.trash}</button></div>`;
+    <button class="del" data-a="del" data-id="${esc(it.id)}" aria-label="Eliminar">${I.trash}</button></div>`;
 }
 function sortItems(a, b) {
   const rank = { alta: 0, media: 1, baja: 2 };
   if (a.done !== b.done) return a.done - b.done;
   if (a.done) return (b.doneAt || 0) - (a.doneAt || 0);
   const ad = a.due || "9999", bd = b.due || "9999";
-  return ad < bd ? -1 : ad > bd ? 1 : (rank[a.prio] - rank[b.prio]) || (a.created - b.created);
+  const ah = a.time || "99", bh = b.time || "99";
+  return ad < bd ? -1 : ad > bd ? 1 : (rank[a.prio] - rank[b.prio] && a.time === b.time) ? rank[a.prio] - rank[b.prio] : ah < bh ? -1 : ah > bh ? 1 : (rank[a.prio] - rank[b.prio]) || (a.created - b.created);
 }
 function renderList() {
   const nb = curNb(), items = itemsOf(nb.id), s = stats(items), t = today();
@@ -740,32 +828,38 @@ function renderList() {
     rm.innerHTML = `🔔 ${s.over ? `<span class="o"><b>${s.over}</b> vencida${s.over > 1 ? "s" : ""}</span>` : ""}${s.over && s.hoy ? " · " : ""}${s.hoy ? `<span class="h"><b>${s.hoy}</b> para hoy</span>` : ""}<span class="go">Ver ›</span>`;
   } else rm.hidden = true;
   const counts = { all: s.total, pend: s.pend, over: s.over, done: s.done };
-  $("#filters").innerHTML = FILTERS.map(([f, l]) => `<button data-a="filter" data-f="${f}" class="${prefs.filter === f ? "on" : ""}">${l}<span class="c">${counts[f]}</span></button>`).join("");
+  $("#filters").innerHTML = FILTERS.map(([f, l]) => `<button data-a="filter" data-f="${f}" aria-pressed="${prefs.filter === f}" class="${prefs.filter === f ? "on" : ""}">${l}<span class="c">${counts[f]}</span></button>`).join("");
   $("#cPrio").innerHTML = ["alta", "media", "baja"].map(p => `<button type="button" data-a="cprio" data-p="${p}" class="${prefs.lastPrio === p ? "on" : ""}">${p[0].toUpperCase() + p.slice(1)}</button>`).join("");
 
   const q = norm(query);
-  let list = items.filter(i => passFilter(i, prefs.filter, t));
-  if (q) list = list.filter(i => norm([i.text, i.resp, i.area, i.obs, ...i.subs.map(x => x.t)].join(" ")).includes(q));
-  list.sort(sortItems);
-  if (!list.length) {
-    $("#acts").innerHTML = `<div class="empty"><h3>${items.length ? (q ? "Sin resultados" : "Nada en este filtro") : "Este cuaderno está vacío"}</h3>
+  const busca = i => norm([i.text, i.resp, i.area, i.obs, ...i.subs.map(x => x.t)].join(" ")).includes(q);
+  let list = items.filter(i => passFilter(i, prefs.filter, t) && pasaFlt(i));
+  if (q) list = list.filter(busca);
+  list.sort(ordena);
+  const nf = nFlt(); $("#fltBtn").classList.toggle("on", !!nf || (prefs.sort || "fecha") !== "fecha"); $("#fltBtn").setAttribute("aria-label", nf ? `Orden y filtros, ${nf} activos` : "Orden y filtros");
+  $("#fltAct").innerHTML = Object.entries(flt).filter(([, v]) => v).map(([k, v]) => `<button class="hit" data-a="flt-x" data-k="${k}" aria-label="Quitar filtro ${esc(v)}">${esc(v)}<span>×</span></button>`).join("");
+  const otras = q ? workItems().filter(i => i.nb !== nb.id && busca(i)).sort(sortItems) : []; // la búsqueda también mira los otros cuadernos
+  const hOtras = otras.length ? `<div class="group-h">En otros cuadernos · ${otras.length}</div>` + otras.slice(0, 50).map(i => rowHTML(i, { nb: true })).join("") : "";
+  if (!list.length && !hOtras) {
+    $("#acts").innerHTML = `<div class="empty"><h3>${items.length ? (q ? "Sin resultados" : "Nada con estos filtros") : "Este cuaderno está vacío"}</h3>
       <p>${items.length ? (q ? "Prueba con otra palabra o cambia el filtro." : "Cambia el filtro para ver el resto.") : narrow() ? "Toca + para agregar tu primera actividad." : "Escribe arriba tu primera actividad y presiona Enter."}</p></div>`;
     return;
   }
   const pend = list.filter(i => !i.done), done = list.filter(i => i.done);
-  let h = pend.map(rowHTML).join("");
+  let h = pend.map(i => rowHTML(i)).join("");
   if (done.length && pend.length) h += `<div class="group-h">Desarrolladas · ${done.length}</div>`;
-  h += done.map(rowHTML).join("");
-  $("#acts").innerHTML = h;
+  h += done.map(i => rowHTML(i)).join("");
+  $("#acts").innerHTML = h + hOtras;
 }
 
 /* ---- calendario ---- */
 let calRef = today();
-function calItems() { const t = today(); return itemsOf(curNb().id).filter(i => i.due && passFilter(i, prefs.filter, t)); }
+const calBase = () => prefs.calAll ? workItems() : itemsOf(curNb().id);
+function calItems() { const t = today(); return calBase().filter(i => i.due && passFilter(i, prefs.filter, t)); }
 function byDate(items) { const m = {}; items.forEach(i => (m[i.due] = m[i.due] || []).push(i)); Object.values(m).forEach(a => a.sort(sortItems)); return m; }
 function renderCal() {
   const t = today(), mode = prefs.calMode, items = calItems(), map = byDate(items);
-  const noDate = itemsOf(curNb().id).filter(i => !i.due).length;
+  const noDate = calBase().filter(i => !i.due && !i.done).length;
   let title;
   if (mode === "month") { const d = parseYmd(calRef); title = `${MONTHS[d.getMonth()]} ${d.getFullYear()}`; }
   else { const m = monday(calRef), e = addDays(m, 6); title = `Semana ${short(m)} al ${short(e)}`; }
@@ -773,6 +867,7 @@ function renderCal() {
     <div class="cal-nav"><button class="ibtn" data-a="cal-nav" data-d="-1" aria-label="Anterior">‹</button><button class="ibtn" data-a="cal-nav" data-d="1" aria-label="Siguiente">›</button></div>
     <button class="btn gh sm" data-a="cal-today">Hoy</button>
     <div class="seg"><button data-a="cal-mode" data-m="month" class="${mode === "month" ? "on" : ""}">Mes</button><button data-a="cal-mode" data-m="week" class="${mode === "week" ? "on" : ""}">Semana</button></div>
+    <div class="seg"><button data-a="${prefs.calAll ? "cal-all" : ""}" class="${prefs.calAll ? "" : "on"}" aria-pressed="${!prefs.calAll}">Este cuaderno</button><button data-a="${prefs.calAll ? "" : "cal-all"}" class="${prefs.calAll ? "on" : ""}" aria-pressed="${!!prefs.calAll}">Todos</button></div>
     <div class="seg">${FILTERS.map(([f, l]) => `<button data-a="filter" data-f="${f}" class="${prefs.filter === f ? "on" : ""}">${l}</button>`).join("")}</div></div>`;
   if (mode === "month") {
     const first = parseYmd(calRef); first.setDate(1);
@@ -783,7 +878,7 @@ function renderCal() {
       if (n === 35 && d.getMonth() !== m) break;
       h += `<button class="cell ${d.getMonth() !== m ? "out" : ""} ${ds === t ? "td" : ""}" data-a="day" data-ds="${ds}" aria-label="${ds}: ${its.length} actividades">
         <span class="dn">${d.getDate()}</span>
-        ${its.slice(0, 3).map(i => `<span class="cc ${i.prio} ${i.done ? "done" : ""}">${esc(i.text)}</span>`).join("")}
+        ${its.slice(0, 3).map(i => `<span class="cc ${i.prio} ${i.done ? "done" : ""}">${i.time ? i.time + " " : ""}${esc(i.text)}</span>`).join("")}
         ${its.length > 3 ? `<span class="more">+${its.length - 3} más</span>` : ""}
         ${its.length ? `<span class="dots">${its.slice(0, 4).map(i => `<i class="${i.done ? "done" : i.prio}"></i>`).join("")}${its.length > 4 ? `<b>+${its.length - 4}</b>` : ""}</span>` : ""}</button>`;
     }
@@ -794,7 +889,7 @@ function renderCal() {
     for (let n = 0; n < 7; n++) {
       const ds = addDays(m, n), its = map[ds] || [];
       h += `<div class="wd ${ds === t ? "td" : ""}"><div class="wd-h"><b>${DOWS[n]}</b><span>${parseYmd(ds).getDate()}</span></div>
-        ${its.map(i => `<button class="wi ${i.prio} ${i.done ? "done" : ""}" data-a="open" data-id="${i.id}"><span class="t">${esc(i.text)}</span></button>`).join("")}
+        ${its.map(i => `<button class="wi ${i.prio} ${i.done ? "done" : ""}" data-a="open" data-id="${esc(i.id)}"><span class="t">${i.time ? `<b>${i.time}</b> ` : ""}${esc(i.text)}</span></button>`).join("")}
         <button class="wadd" data-a="add-day" data-ds="${ds}">+ Agregar</button></div>`;
     }
     h += `</div>`;
@@ -815,10 +910,10 @@ function calNav(d) {
 }
 function openDay(ds) {
   openSheet("day", () => {
-    const its = (byDate(itemsOf(curNb().id).filter(i => i.due)))[ds] || [];
+    const its = (byDate(calBase().filter(i => i.due)))[ds] || [];
     const d = parseYmd(ds);
     $("#sheet").innerHTML = `<div class="sh-h"><h3>${DOWS[(d.getDay() + 6) % 7]} ${d.getDate()} de ${MONTHS[d.getMonth()].toLowerCase()}</h3><button class="x" data-a="close-sheet" aria-label="Cerrar">×</button></div>
-      <div class="acts">${its.length ? its.map(rowHTML).join("") : `<div class="empty" style="padding:30px 10px"><p>Sin actividades este día.</p></div>`}</div>
+      <div class="acts">${its.length ? its.map(i => rowHTML(i, { nb: prefs.calAll })).join("") : `<div class="empty" style="padding:30px 10px"><p>Sin actividades este día.</p></div>`}</div>
       <div class="sh-act"><button class="btn am" data-a="add-day" data-ds="${ds}" style="flex:1">+ Agregar para este día</button></div>`;
   });
 }
@@ -841,7 +936,7 @@ function barsHTML(groups, max = 8) {
 }
 function renderKpi() {
   const scopeAll = prefs.kpiScope === "all";
-  const items = scopeAll ? allItems() : itemsOf(curNb().id), s = stats(items);
+  const items = scopeAll ? workItems() : itemsOf(curNb().id), s = stats(items);
   const weeks = []; const m0 = monday(today());
   for (let k = 7; k >= 0; k--) { const ws = addDays(m0, -7 * k), we = addDays(ws, 6);
     weeks.push({ ws, n: items.filter(i => i.done && i.doneAt && tsToYmd(i.doneAt) >= ws && tsToYmd(i.doneAt) <= we).length }); }
@@ -866,7 +961,7 @@ function renderKpi() {
         <p class="kpi-note">"En plazo" compara la fecha real con la tentativa en ${s.meas} actividad${s.meas === 1 ? "" : "es"} cerrada${s.meas === 1 ? "" : "s"} que tienen ambas fechas.</p></div>`;
   if (scopeAll) {
     h += `<div class="card c-full"><h4>Por cuaderno</h4><table class="ktable"><thead><tr><th>Cuaderno</th><th style="text-align:right">Total</th><th style="text-align:right">Hechas</th><th style="text-align:right">Vencidas</th><th style="text-align:right">Avance</th><th style="text-align:right">En plazo</th></tr></thead><tbody>
-      ${nbList().map(n => { const x = stats(itemsOf(n.id)); return `<tr><td>${esc(n.name)}</td><td class="n">${x.total}</td><td class="n">${x.done}</td><td class="n">${x.over}</td><td class="n">${x.pct}%</td><td class="n">${x.plazo == null ? "—" : x.plazo + "%"}</td></tr>`; }).join("")}
+      ${nbList().map(n => [n, itemsOf(n.id).filter(i => !esRegistro(i))]).filter(([n, l]) => n.id !== TNB || l.length).map(([n, l]) => { const x = stats(l); return `<tr><td>${esc(n.name)}</td><td class="n">${x.total}</td><td class="n">${x.done}</td><td class="n">${x.over}</td><td class="n">${x.pct}%</td><td class="n">${x.plazo == null ? "—" : x.plazo + "%"}</td></tr>`; }).join("")}
       </tbody></table></div>`;
   }
   $("#vKpi").innerHTML = h + `</div>`;
@@ -942,7 +1037,7 @@ function renderTurno() {
         return `<div class="bar-r"><div class="top"><span class="nm">${n}</span><span class="v">${c} de ${meta} días</span></div><div class="track"><div class="fill ${c >= meta ? "ok" : ""}" style="width:${Math.min(100, c / meta * 100)}%"></div></div></div>`; }).join("")}</div></div>`;
   }
   h += `<div class="card c-full"><h4>Tres metas de este periodo</h4>
-    ${metas.length ? `<div class="acts">${metas.map(rowHTML).join("")}</div>` : `<p class="hint">Escribe tres resultados que puedas demostrar al ${pretty(f.fin)}. Ejemplo: "Subir 5 constancias al expediente".</p>`}
+    ${metas.length ? `<div class="acts">${metas.map(i => rowHTML(i)).join("")}</div>` : `<p class="hint">Escribe tres resultados que puedas demostrar al ${pretty(f.fin)}. Ejemplo: "Subir 5 constancias al expediente".</p>`}
     <div class="btns"><button class="btn ${metas.length ? "gh" : "am"}" data-a="t-metas">${metas.length ? "Editar metas" : "Definir metas"}</button>
     ${metas.length ? `<button class="btn ${f.dia >= FASE - 2 && !cierre ? "am" : "gh"}" data-a="t-cierre" data-ini="${f.ini}">${cierre ? "Ver cierre" : "Cerrar periodo"}</button>` : ""}</div></div>`;
   const cs = Object.values(S.items).filter(i => !i.deleted && i.id.startsWith("turno-c-")).sort((a, b) => a.id < b.id ? 1 : -1).slice(0, 6);
@@ -969,6 +1064,7 @@ function tEditCfg() {
 let tr = null;
 function tStopRec() { if (!tr) return; clearInterval(tr.iv); if (tr.mr && tr.mr.state !== "inactive") tr.mr.stop(); tr.st?.getTracks().forEach(x => x.stop()); tr.on = false; }
 function tPractica(ds) {
+  reabre = () => tPractica(ds);
   if (ds > today()) return;
   const p = tPrac(ds), f = tInfo(ds), [tema, preg] = TEMAS[f.dia - 1];
   tStopRec(); tr = { ds, on: false, seg: +(p?.obs.match(/^Duración (\d+):(\d\d)/)?.slice(1).reduce((a, b) => a * 60 + +b, 0) || 0), blob: null, url: null };
@@ -1010,9 +1106,10 @@ async function tGuardarPrac() {
   if (blob) await idbPut("aud-" + ds, { blob }).catch(() => toast("No se pudo guardar el audio"));
   idbOp("readonly", s => s.getAllKeys()).then(ks => ks.filter(k => String(k).startsWith("aud-") && k.slice(4) < addDays(today(), -10)).forEach(k => idbDel(k))).catch(() => {});
   tPut("turno-p-" + ds, { text: "Práctica: " + tema, due: ds, done: true, doneAt: tPrac(ds)?.doneAt || (ds === today() ? now() : ymdToTs(ds)), prio: "media", area: "Charla 3 min", subs, obs: `Duración ${mmss(seg)}. ${mej}` });
-  closeSheet(); commit(); buzz("ok"); toast("Práctica guardada");
+  guardaDescarte.ok = true; closeSheet(); commit(); buzz("ok"); toast("Práctica guardada");
 }
 function tEditMetas() {
+  reabre = tEditMetas;
   const f = tInfo();
   openSheet("tmetas", () => { $("#sheet").innerHTML = `<div class="sh-h"><h3>Metas hasta el ${pretty(f.fin)}</h3><button class="x" data-a="close-sheet" aria-label="Cerrar">×</button></div>
     ${[1, 2, 3].map(n => `<label class="fl" for="tM${n}">Meta ${n}</label><input class="fi" id="tM${n}" value="${esc(tItem(`turno-m-${f.ini}-${n}`)?.text || "")}" placeholder="${["Profesional: qué documento o trámite cierras", "Aprendizaje: qué sabrás hacer", "Personal: salud, familia o ahorro"][n - 1]}">`).join("")}
@@ -1022,9 +1119,10 @@ function tGuardarMetas(ini, fin) {
   [1, 2, 3].forEach(n => { const id = `turno-m-${ini}-${n}`, v = $("#tM" + n).value.trim(), o = tItem(id);
     if (v && (!o || o.text !== v)) tPut(id, { text: v, due: fin, prio: "alta", area: "Meta de turno" });
     else if (!v && o) { o.deleted = true; touch(o, "item"); } });
-  closeSheet(); commit(); buzz("ok"); toast("Metas guardadas");
+  guardaDescarte.ok = true; closeSheet(); commit(); buzz("ok"); toast("Metas guardadas");
 }
 function tCierre(ini) {
+  reabre = () => tCierre(ini);
   const c = tItem("turno-c-" + ini), ms = tMetas(ini), g = k => (c?.obs.split("\n").find(l => l.startsWith(k + ": ")) || "").slice(k.length + 2);
   openSheet("tcierre", () => { $("#sheet").innerHTML = `<div class="sh-h"><h3>Cierre del ${short(ini)} al ${short(addDays(ini, FASE - 1))}</h3><button class="x" data-a="close-sheet" aria-label="Cerrar">×</button></div>
     ${ms.map((m, i) => `<label class="fl" for="tE${i}">${esc(m.text)}</label><div class="addsub"><button class="chk t-ck ${m.done ? "on" : ""}" type="button" data-a="t-lograda" data-i="${i}" aria-label="Lograda" aria-pressed="${m.done}">${I.check}</button><input class="fi" id="tE${i}" value="${esc(m.obs)}" placeholder="Evidencia: qué puedes mostrar"></div>`).join("") || `<p class="hint">Este periodo no tuvo metas.</p>`}
@@ -1042,7 +1140,7 @@ function tGuardarCierre(ini) {
   const fin = addDays(ini, FASE - 1), old = tItem("turno-c-" + ini);
   tPut("turno-c-" + ini, { text: `Cierre del ${short(ini)} al ${short(fin)}`, due: fin, done: true, doneAt: old?.doneAt || now(), prio: "media", area: "Cierre de turno",
     subs: ms.map(m => ({ id: m.id, t: m.text, d: m.done })), obs: [["Ahorro", "#tAho"], ["Repito", "#tRep"], ["Cambio", "#tCam"]].map(([k, s]) => `${k}: ${ln($(s).value)}`).join("\n") });
-  closeSheet(); commit(); buzz("ok"); toast("Periodo cerrado");
+  guardaDescarte.ok = true; closeSheet(); commit(); buzz("ok"); toast("Periodo cerrado");
 }
 function tAccion(a, t) {
   if (gAccion(a, t)) return;
@@ -1232,19 +1330,337 @@ function gAccion(a, t) {
   return false;
 }
 
+/* =====================================================================
+   PRO: captura rápida, vista Hoy, filtros, selección, papelera y reporte
+   ===================================================================== */
+/* ---- captura rápida: "Revisar eslingas mañana 8am @Carlos #Muelle_1 !alta" ---- */
+const MES_RX = "enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre";
+const DIA_RX = "lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo";
+const FIN = "(?=[\\s,.;:!?)]|$)";
+const diaIdx = w => ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"].indexOf(norm(w));
+const proxDia = (w, b) => { const k = diaIdx(w), h = (parseYmd(b).getDay() + 6) % 7; return addDays(b, ((k - h + 7) % 7) || 7); };
+const fechaOk = (y, m, d) => { const x = new Date(y, m - 1, d, 12); return x.getMonth() === m - 1 && x.getDate() === d ? ymd(x) : null; };
+const diaCorto = s => `${DOWS[(parseYmd(s).getDay() + 6) % 7].toLowerCase()} ${short(s)}`;
+const completa = (v, lista) => { const q = norm(v), m = [...new Set(lista.filter(Boolean))].filter(x => norm(x) === q || norm(x).startsWith(q + " ")); return m.length === 1 ? m[0] : v; };
+function leerRapido(txt, no = new Set(), hoy = today()) {
+  let s = " " + String(txt).replace(/\s+/g, " ").trim() + " ";
+  const r = { due: null, time: null, prio: null, resp: null, area: null, rec: null, hits: [] };
+  const saca = (k, rx, fn) => { // fn devuelve la etiqueta, o null si no era lo que parecía
+    if (no.has(k) || r[k]) return;
+    const m = s.match(new RegExp("(\\s)" + rx, "iu")); if (!m) return;
+    const antes = s.slice(0, m.index).toLowerCase(), l = fn(m, antes); if (!l) return;
+    r.hits.push({ k, l }); s = s.slice(0, m.index) + " " + s.slice(m.index + m[0].length);
+  };
+  saca("prio", "!(alta|media|baja)" + FIN, m => (r.prio = m[2].toLowerCase(), "Prioridad " + r.prio));
+  saca("resp", "@([\\p{L}\\d][\\p{L}\\d_.-]*)", m => (r.resp = completa(m[2].replace(/[_.]+/g, " ").trim(), allItems().map(i => i.resp)), "Responsable: " + r.resp));
+  saca("area", "#([\\p{L}][\\p{L}\\d_.-]*)", m => (r.area = completa(m[2].replace(/[_.]+/g, " ").trim(), allItems().map(i => i.area)), "Área: " + r.area));
+  const hora = (h, mi, ap) => { h = +h; mi = +(mi || 0); ap = (ap || "").toLowerCase()[0]; if (ap === "p" && h < 12) h += 12; if (ap === "a" && h === 12) h = 0; if (!ap && mi === 0 && h >= 1 && h <= 5) h += 12; return h < 24 && mi < 60 ? (r.time = `${pad(h)}:${pad(mi)}`) : null; };
+  saca("time", "(?:a las? )?(\\d{1,2})(?::(\\d{2}))? ?(a\\.? ?m\\.?|p\\.? ?m\\.?)" + FIN, m => +m[2] <= 12 && hora(m[2], m[3], m[4]) && "Hora: " + r.time);
+  saca("time", "(?:a las? )?([01]?\\d|2[0-3]):([0-5]\\d)" + FIN, m => (r.time = `${pad(m[2])}:${m[3]}`, "Hora: " + r.time));
+  saca("time", "a las? (\\d{1,2})" + FIN, m => hora(m[2]) && "Hora: " + r.time);
+  saca("rec", `(?:cada|todos los) (${DIA_RX})s?` + FIN, m => { r.rec = "w"; if (!no.has("due")) r.due = proxDia(m[2], hoy); return `Cada ${m[2].toLowerCase()}`; });
+  saca("rec", "(cada d[ií]a|todos los d[ií]as|cada semana|cada mes|de lunes a viernes)" + FIN, m => { const q = norm(m[2]); r.rec = q.includes("semana") ? "w" : q.includes("mes") ? "m" : q.includes("viernes") ? "l" : "d"; return "Repetición " + REC[r.rec].toLowerCase(); });
+  const f = (rx, fn) => saca("due", rx + FIN, (m, a) => { const d = fn(m, a); return d ? (r.due = d, "Fecha: " + diaCorto(d)) : null; });
+  const pre = "(?:para |hasta )?";
+  f(pre + "pasado ma[ñn]ana", () => addDays(hoy, 2));
+  f(pre + "ma[ñn]ana", (m, a) => /(^|\s)(la|una|cada)$/.test(a) ? null : addDays(hoy, 1));
+  f(pre + "hoy", () => hoy);
+  f("en (\\d{1,3}) d[ií]as?", m => addDays(hoy, +m[2]));
+  f("en (una|\\d) semanas?", m => addDays(hoy, 7 * (m[2].toLowerCase() === "una" ? 1 : +m[2])));
+  f(`${pre}(?:el )?(\\d{1,2}) de (${MES_RX})(?: del? (\\d{4}))?`, m => { const mes = MONTHS.findIndex(x => norm(x) === norm(m[3]).replace("setiembre", "septiembre")) + 1, y = +hoy.slice(0, 4); let d = fechaOk(+m[4] || y, mes, +m[2]); if (d && !m[4] && d < hoy) d = fechaOk(y + 1, mes, +m[2]); return d; });
+  f(pre + "(?:el )?(\\d{1,2})\\/(\\d{2})(?:\\/(\\d{4}|\\d{2}))?", m => { const y = +hoy.slice(0, 4), an = m[4] ? (m[4].length === 2 ? 2000 + +m[4] : +m[4]) : 0; let d = fechaOk(an || y, +m[3], +m[2]); if (d && !an && d < hoy) d = fechaOk(y + 1, +m[3], +m[2]); return d; });
+  f(`${pre}(?:el |este |pr[oó]ximo |el pr[oó]ximo )?(${DIA_RX})`, (m, a) => /(^|\s)(del|los|de|cada|un)$/.test(a) ? null : proxDia(m[2], hoy));
+  if (r.time && !r.due && !no.has("due")) { r.due = hoy; r.hits.push({ k: "due", l: "Fecha: hoy" }); }
+  r.text = r.hits.length ? s.replace(/\s+([,.;:])/g, "$1").replace(/\s+/g, " ").trim().replace(/[\s,;:]+$/, "").replace(/(\s(para|el|a|en|hasta|con|de|por))+$/i, "") : String(txt).trim();
+  if (!r.text) return { text: String(txt).trim(), hits: [] };
+  r.text = r.text[0].toUpperCase() + r.text.slice(1);
+  return r;
+}
+const limpiaRapido = (t, d) => prefs.smart ? leerRapido(t, d.no).text : t;
+const lineas = t => String(t).split(/\r?\n/).map(l => l.replace(/^\s*(?:[-*•▪·]|\d{1,2}[.)-]|\[.?\])\s+/, "").trim()).filter(Boolean);
+const deRapido = (t, extra = {}) => { const p = prefs.smart ? leerRapido(t) : { text: t, hits: [] }; return { text: p.text, due: p.due || extra.due || null, time: p.time || extra.time || null, prio: p.prio || extra.prio || prefs.lastPrio, resp: p.resp || extra.resp || "", area: p.area || extra.area || "", rec: p.rec || extra.rec || null, hits: p.hits }; };
+function creaRapida(t, extra) {
+  const f = deRapido(t, extra), it = addItem(f), nb = S.nbs[it.nb]?.name || "";
+  if (it.time) pideAvisos();
+  commit(); buzz("ok");
+  toast(`Agregada en ${nb}${f.hits.length ? ": " + f.hits.map(h => h.l.replace(/^[^:]+: /, "")).join(", ") : ""}`, { label: "Deshacer", fn: () => { const x = S.items[it.id]; if (x) { x.deleted = true; touch(x, "item"); commit(); } } });
+}
+function pintaRapido() {
+  const d = draft, box = $("#eHits"); if (!d?.isNew || !box) return;
+  const txt = $("#eText").value, lin = lineas(txt), p = prefs.smart && lin.length < 2 ? leerRapido(txt, d.no) : { hits: [] };
+  const pon = (k, id) => { if (!d.tocado[k]) $(id).value = p[k] ?? d.pre[k] ?? ""; };
+  pon("due", "#eDue"); pon("time", "#eTime"); pon("resp", "#eResp"); pon("area", "#eArea"); pon("rec", "#eRec");
+  if (!d.tocado.prio) { d.it.prio = p.prio || d.pre.prio; $("#ePrio").querySelectorAll("button").forEach(x => x.classList.toggle("on", x.dataset.p === d.it.prio)); }
+  box.innerHTML = lin.length > 1 ? `<button type="button" class="btn gh sm" data-lin="1">Crear ${lin.length} actividades, una por línea</button>`
+    : p.hits.map(h => `<button type="button" class="hit" data-no="${h.k}" aria-label="Quitar ${esc(h.l)}">${esc(h.l)}<span>×</span></button>`).join("");
+}
+function creaLineas() {
+  readDraft(); const d = draft, e = d.it, ids = lineas(e.text).map(l => addItem({ ...deRapido(l, e), nb: e.nb }).id);
+  d.guardado = true; closeSheet(); commit(); buzz("ok");
+  toast(`${ids.length} actividades agregadas`, { label: "Deshacer", fn: () => { ids.forEach(i => { const x = S.items[i]; if (x) { x.deleted = true; touch(x, "item"); } }); commit(); } });
+}
+function pideAvisos() { if (NATIVE?.ensureNotify) NATIVE.ensureNotify(); }
+const hintAviso = () => NATIVE ? "Android te avisa a esa hora aunque no tengas internet." : prefs.push ? "Te avisa en los equipos con avisos activos, con hasta 5 minutos de diferencia." : "Para recibir el aviso, actívalo en Ajustes › Avisos.";
+
+/* ---- vista Hoy: lo urgente de todos los cuadernos ---- */
+function renderHoy() {
+  const t = today(), d = parseYmd(t), its = workItems(), ab = its.filter(i => !i.done && i.due).sort(sortItems);
+  const over = ab.filter(i => i.due < t), hoy = ab.filter(i => i.due === t), prox = ab.filter(i => i.due > t && i.due <= addDays(t, 7));
+  const hechas = its.filter(i => i.done && i.doneAt && tsToYmd(i.doneAt) === t).length, tot = hechas + over.length + hoy.length;
+  const grupo = (tit, l, btn = "") => l.length ? `<div class="h-sec"><h3>${tit}<span>${l.length}</span></h3>${btn}</div><div class="acts">${l.map(i => rowHTML(i, { nb: true })).join("")}</div>` : "";
+  let h = `<div class="kpi-h h-top"><h2>${["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"][d.getDay()]} ${d.getDate()} de ${MONTHS[d.getMonth()].toLowerCase()}</h2></div>`;
+  if (tot) h += `<div class="h-av"><div class="track"><div class="fill ${hechas === tot ? "ok" : ""}" style="width:${Math.round(hechas / tot * 100)}%"></div></div><span>${hechas} de ${tot} cerradas hoy</span></div>`;
+  h += grupo("Vencidas", over, over.length > 1 ? `<button class="btn gh sm" data-a="over-fecha">Reprogramar todas</button>` : "");
+  h += grupo("Para hoy", hoy);
+  if (!over.length && !hoy.length) { const n = ab[0]; h += `<div class="empty h-vac"><h3>${its.length ? "Nada pendiente para hoy" : "Empieza con tu primera actividad"}</h3><p>${n ? `Lo siguiente es "${esc(n.text)}", el ${diaCorto(n.due)}.` : its.length ? "Ponle fecha a tus pendientes para verlos aquí." : "Escribe arriba qué tienes que hacer y cuándo."}</p></div>`; }
+  h += turnoHoy(t);
+  if (prox.length) {
+    h += `<div class="h-sec"><h3>Próximos 7 días<span>${prox.length}</span></h3></div>`; let u = "";
+    prox.forEach(i => { if (i.due !== u) { if (u) h += "</div>"; u = i.due; h += `<div class="group-h">${diaCorto(u)}</div><div class="acts">`; } h += rowHTML(i, { nb: true }); }); h += "</div>";
+  }
+  const sf = its.filter(i => !i.done && !i.due).length;
+  if (sf) h += `<p class="cal-foot">${sf} pendiente${sf > 1 ? "s" : ""} sin fecha. Asígnale${sf > 1 ? "s" : ""} una para verla${sf > 1 ? "s" : ""} aquí.</p>`;
+  $("#hoyBox").innerHTML = h;
+}
+function turnoHoy(t) {
+  const f = tInfo(t); if (!f) return "";
+  const campo = f.fase === "campo", l = gSig(), rep = gRepasos()[0], k = gRut(campo), fila = [];
+  if (campo) fila.push([!!tPrac(t)?.done, "Charla de 3 minutos", tPrac(t)?.text.replace(/^Práctica: /, "") || TEMAS[f.dia - 1][0], `data-a="t-prac" data-ds="${t}"`]);
+  const est = !!tItem(`turno-b-${t}-est`)?.done;
+  if (l || rep || est) fila.push([est, "Estudio", est ? "Hecho hoy" : l ? l.t : "Repaso: " + rep.t, est ? `data-a="t-prog"` : l ? `data-a="t-lec" data-id="${l.id}"` : `data-a="t-lec" data-id="${rep.id}" data-rep="1"`]);
+  const ej = tItem(`turno-b-${t}-eje`); if (G.RUTINAS[k]) fila.push([!!ej, "Ejercicio", ej ? ej.subs[0]?.t || "Hecho hoy" : `${G.RUTINAS[k].n}, ${G.RUTINAS[k].min[prefs.nivel || 0]} min`, `data-a="t-ejer" data-k="${k}"`]);
+  return `<div class="h-sec"><h3>${campo ? "En campo" : "En descanso"}, día ${f.dia} de ${FASE}</h3><button class="btn gh sm" data-a="view" data-v="turno">Ver turno</button></div>
+    <div class="card h-tur">${fila.map(([ok, n, s, at]) => `<button class="g-fila" ${at}><span class="chk ${ok ? "on" : ""}">${I.check}</span><span class="st">${n}<small class="t-sm">${esc(s)}</small></span><span class="h-ir">›</span></button>`).join("")}</div>`;
+}
+
+/* ---- cambios en bloque con deshacer ---- */
+function conDeshacer(ids, msg, fn) {
+  const antes = ids.map(i => S.items[i]).filter(Boolean).map(i => JSON.stringify(i)), habia = new Set(Object.keys(S.items));
+  fn(); const nuevos = Object.keys(S.items).filter(i => !habia.has(i)); commit(); buzz("ok");
+  toast(msg, { label: "Deshacer", fn: () => {
+    antes.forEach(j => { const o = JSON.parse(j), c = S.items[o.id]; o.updated = c?.updated || o.updated; if (c?.photo) o.photo = c.photo; S.items[o.id] = o; touch(o, "item"); });
+    nuevos.forEach(i => { const x = S.items[i]; if (x) { x.deleted = true; touch(x, "item"); } }); commit();
+  } }, 7000);
+}
+async function pideFecha(tit) { // undefined: cancelar · null: sin fecha
+  const t = today(), lun = addDays(monday(t), 7);
+  let v = await dialog({ title: tit, col: true, buttons: [{ label: "Hoy", value: t }, { label: `Mañana, ${diaCorto(addDays(t, 1))}`, value: addDays(t, 1) }, { label: `Próxima semana, ${diaCorto(lun)}`, value: lun },
+    { label: "Elegir fecha", value: "otra" }, { label: "Quitar fecha", value: "sin" }, { label: "Cancelar", value: undefined }] });
+  if (v === "otra") { v = await dialog({ title: tit, input: { type: "date", value: t }, buttons: [{ label: "Cancelar", value: undefined }, { label: "Aceptar", value: "__input", kind: "am" }] }); if (!v) return undefined; }
+  return v == null ? undefined : v === "sin" ? null : v;
+}
+async function reprograma(ids) {
+  ids = ids.filter(i => S.items[i] && !S.items[i].done); if (!ids.length) { toast("Elige actividades pendientes"); return false; }
+  const v = await pideFecha(ids.length === 1 ? "Reprogramar" : `Reprogramar ${ids.length} actividades`); if (v === undefined) return false;
+  conDeshacer(ids, v ? `Fecha: ${diaCorto(v)}` : "Sin fecha", () => ids.forEach(i => { const x = S.items[i]; x.due = v; x.recDay = null; if (!v) x.time = null; touch(x, "item"); }));
+  return true;
+}
+
+/* ---- selección múltiple ---- */
+let sel = null, lpT = null, lpOk = false, lpXY = null;
+function selOn(id) { sel = new Set(id ? [id] : []); buzz("ok"); renderView(); renderSel(); }
+function selOff() { if (!sel) return; sel = null; renderView(); renderSel(); }
+function selToggle(id) { sel.has(id) ? sel.delete(id) : sel.add(id); document.querySelectorAll(".act").forEach(e => { const on = sel.has(e.dataset.id); e.classList.toggle("sel", on); }); renderSel(); }
+const selIds = () => [...sel].filter(i => S.items[i] && !S.items[i].deleted);
+function renderSel() {
+  const b = $("#selbar"); b.hidden = !sel; document.body.classList.toggle("selmode", !!sel); if (!sel) return;
+  const n = selIds().length, off = n ? "" : "disabled";
+  b.innerHTML = `<div class="sb-h"><b>${n ? `${n} seleccionada${n > 1 ? "s" : ""}` : "Toca las actividades"}</b><button class="btn gh sm" data-a="s-all">Todas</button><button class="x" data-a="s-x" aria-label="Salir de selección">×</button></div>
+    <div class="sb-b"><button class="btn gh sm" data-a="s-done" ${off}>Hecha</button><button class="btn gh sm" data-a="s-date" ${off}>Fecha</button><button class="btn gh sm" data-a="s-prio" ${off}>Prioridad</button><button class="btn gh sm" data-a="s-move" ${off}>Mover</button><button class="btn dg sm" data-a="s-del" ${off}>Eliminar</button></div>`;
+}
+async function selAccion(a) {
+  const ids = selIds(), n = `${ids.length} actividad${ids.length === 1 ? "" : "es"}`, cada = fn => ids.forEach(i => { fn(S.items[i]); touch(S.items[i], "item"); });
+  if (a === "s-x") { selOff(); return; }
+  if (a === "s-all") { const v = [...document.querySelectorAll(".view:not([hidden]) .act")].map(e => e.dataset.id), todas = v.every(i => sel.has(i)); sel = new Set(todas ? [] : v); renderView(); renderSel(); return; }
+  if (!ids.length) return;
+  if (a === "s-done") conDeshacer(ids, `${n} cerrada${ids.length === 1 ? "" : "s"}`, () => ids.forEach(i => { if (!S.items[i].done) setDone(S.items[i], true); }));
+  else if (a === "s-date") { if (!await reprograma(ids)) return; }
+  else if (a === "s-prio") { const v = await dialog({ title: "Prioridad", col: true, buttons: [{ label: "Alta", value: "alta" }, { label: "Media", value: "media" }, { label: "Baja", value: "baja" }, { label: "Cancelar", value: null }] }); if (!v) return; conDeshacer(ids, `Prioridad ${v} en ${n}`, () => cada(x => { x.prio = v; })); }
+  else if (a === "s-move") { const v = await dialog({ title: "Mover a", col: true, buttons: [...nbList().map(b => ({ label: b.name, value: b.id })), { label: "Cancelar", value: null }] }); if (!v) return; conDeshacer(ids, `${n} en ${S.nbs[v].name}`, () => { cada(x => { x.nb = v; }); markNbUsed(v); }); }
+  else if (a === "s-del") conDeshacer(ids, `${n} en la papelera`, () => cada(x => { x.deleted = true; }));
+  selOff();
+}
+document.addEventListener("pointerdown", e => {
+  const r = e.target.closest(".act"); lpOk = false; clearTimeout(lpT); if (!r || sel || sheetOpen || e.button) return;
+  lpXY = [e.clientX, e.clientY]; lpT = setTimeout(() => { lpOk = true; selOn(r.dataset.id); }, 500);
+}, { passive: true });
+document.addEventListener("pointermove", e => { if (lpXY && Math.hypot(e.clientX - lpXY[0], e.clientY - lpXY[1]) > 10) clearTimeout(lpT); }, { passive: true });
+["pointerup", "pointercancel"].forEach(k => document.addEventListener(k, () => clearTimeout(lpT), { passive: true }));
+document.addEventListener("scroll", () => clearTimeout(lpT), { passive: true, capture: true });
+document.addEventListener("click", e => { if (lpOk) { lpOk = false; e.stopPropagation(); e.preventDefault(); } }, true); // el toque que abrió la selección no cuenta como clic
+document.addEventListener("contextmenu", e => { if (e.target.closest(".act") && matchMedia("(pointer:coarse)").matches) e.preventDefault(); });
+
+/* ---- orden y filtros de la lista ---- */
+const flt = { resp: "", area: "", prio: "" };
+const ORD = { fecha: "Fecha tentativa", prio: "Prioridad", nueva: "Más recientes" };
+const nFlt = () => Object.values(flt).filter(Boolean).length;
+const pasaFlt = i => (!flt.resp || i.resp === flt.resp) && (!flt.area || i.area === flt.area) && (!flt.prio || i.prio === flt.prio);
+const PR = { alta: 0, media: 1, baja: 2 };
+function ordena(a, b) {
+  if (a.done !== b.done || a.done || !prefs.sort || prefs.sort === "fecha") return sortItems(a, b);
+  return prefs.sort === "prio" ? PR[a.prio] - PR[b.prio] || sortItems(a, b) : b.created - a.created;
+}
+function abreFiltros() {
+  openSheet("flt", () => {
+    const its = itemsOf(curNb().id), op = (k, tit, vals) => `<label class="fl" for="f_${k}">${tit}</label><select class="fi" id="f_${k}"><option value="">Cualquiera</option>${vals.map(v => `<option ${flt[k] === v ? "selected" : ""} value="${esc(v)}">${esc(v)}</option>`).join("")}</select>`;
+    const un = k => [...new Set(its.map(i => i[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+    $("#sheet").innerHTML = `<div class="sh-h"><h3>Orden y filtros</h3><button class="x" data-a="close-sheet" aria-label="Cerrar">×</button></div>
+      <label class="fl">Ordenar por</label><div class="seg g-niv" id="fOrd">${Object.entries(ORD).map(([k, v]) => `<button data-o="${k}" class="${(prefs.sort || "fecha") === k ? "on" : ""}">${v}</button>`).join("")}</div>
+      ${op("resp", "Responsable", un("resp"))}${op("area", "Área", un("area"))}${op("prio", "Prioridad", ["alta", "media", "baja"])}
+      <div class="sh-act"><button class="btn gh" id="fNo">Quitar filtros</button><button class="btn am" data-a="close-sheet" style="flex:1">Ver lista</button></div>`;
+    $("#fOrd").onclick = e => { const b = e.target.closest("[data-o]"); if (!b) return; prefs.sort = b.dataset.o; savePrefs(); renderList(); $("#fOrd").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
+    ["resp", "area", "prio"].forEach(k => { $("#f_" + k).onchange = e => { flt[k] = e.target.value; renderList(); }; });
+    $("#fNo").onclick = () => { flt.resp = flt.area = flt.prio = ""; renderList(); sheetRender(); };
+  });
+}
+
+/* ---- papelera: 30 días ---- */
+const DIAS_PAP = 30;
+const papelera = () => Object.values(S.items).filter(i => i.deleted && i.text && !esRegistro(i) && i.updated > now() - DIAS_PAP * 864e5).sort((a, b) => b.updated - a.updated);
+function abrePapelera() {
+  openSheet("pap", () => {
+    const l = papelera();
+    $("#sheet").innerHTML = `<div class="sh-h"><h3>Papelera</h3><button class="x" data-a="close-sheet" aria-label="Cerrar">×</button></div>
+      <p class="hint">Lo eliminado se conserva ${DIAS_PAP} días en todos tus equipos.</p>
+      ${l.length ? l.map(i => `<div class="snap"><div class="w">${esc(i.text)}<small>${esc(S.nbs[i.nb]?.name || "Cuaderno")} · eliminada el ${pretty(tsToYmd(i.updated))}</small></div><button class="btn gh sm" data-a="pap-res" data-id="${esc(i.id)}">Restaurar</button></div>`).join("") : `<div class="empty"><p>La papelera está vacía.</p></div>`}`;
+  });
+}
+function restaura(id) {
+  const it = S.items[id]; if (!it) return; const nb = S.nbs[it.nb];
+  if (!nb) it.nb = curNb().id; else if (nb.deleted) { nb.deleted = false; touch(nb, "nb"); }
+  it.deleted = false; touch(it, "item"); commit(); toast(`Restaurada en ${S.nbs[it.nb].name}`); if (sheetKind === "pap") sheetRender();
+}
+function limpiaPapelera() { // pasado el plazo se liberan el registro local y la foto
+  if (prefs.purga === today()) return; prefs.purga = today(); savePrefs(); let n = 0;
+  for (const i of Object.values(S.items)) if (i.deleted && !S.dirty[i.id] && i.updated < now() - DIAS_PAP * 864e5) { if (i.photo?.path) S.photoDel.push(i.photo.path); idbDel(i.id).catch(() => {}); delete S.items[i.id]; n++; }
+  if (n) persist();
+}
+
+/* ---- reporte en PDF con evidencia ---- */
+function abreReporte() {
+  const v = { nb: curNb().id, per: "todo", est: "todas", ...(prefs.rep || {}) }; if (v.nb !== "all" && (!S.nbs[v.nb] || S.nbs[v.nb].deleted)) v.nb = curNb().id;
+  openSheet("rep", () => {
+    const op = (l, x) => l.map(([k, t]) => `<option value="${esc(k)}" ${k === x ? "selected" : ""}>${esc(t)}</option>`).join("");
+    $("#sheet").innerHTML = `<div class="sh-h"><h3>Reporte en PDF</h3><button class="x" data-a="close-sheet" aria-label="Cerrar">×</button></div>
+      <label class="fl" for="rTit">Título</label><input class="fi" id="rTit" value="${esc(prefs.repTit || "Reporte de actividades")}" maxlength="90">
+      <div class="g2"><div><label class="fl" for="rNb">Cuaderno</label><select class="fi" id="rNb">${op([["all", "Todos"], ...nbList().map(n => [n.id, n.name])], v.nb)}</select></div>
+      <div><label class="fl" for="rEst">Estado</label><select class="fi" id="rEst">${op([["todas", "Todas"], ["pend", "Pendientes"], ["over", "Vencidas"], ["done", "Hechas"]], v.est)}</select></div>
+      <div><label class="fl" for="rPer">Periodo</label><select class="fi" id="rPer">${op([["todo", "Todo"], ["sem", "Esta semana"], ["mes", "Este mes"], ["rango", "Elegir fechas"]], v.per)}</select></div>
+      <div><label class="fl" for="rAut">Elaborado por</label><input class="fi" id="rAut" value="${esc(prefs.autor || "")}" placeholder="Nombre y cargo" maxlength="80"></div></div>
+      <div class="g2" id="rRan" ${v.per === "rango" ? "" : "hidden"}><div><label class="fl" for="rDe">Desde</label><input type="date" class="fi" id="rDe" value="${v.de || today().slice(0, 8) + "01"}"></div><div><label class="fl" for="rHa">Hasta</label><input type="date" class="fi" id="rHa" value="${v.ha || today()}"></div></div>
+      <div class="set-row"><div class="lb">Incluir fotos de evidencia</div><button class="sw ${prefs.repFoto === false ? "" : "on"}" id="rFot" role="switch" aria-checked="${prefs.repFoto !== false}" aria-label="Incluir fotos"></button></div>
+      <p class="hint" id="rMsg">Se abre la ventana de impresión: elige "Guardar como PDF" o tu impresora.</p>
+      <div class="sh-act"><button class="btn gh" data-a="report">Copiar como texto</button><button class="btn am" id="rGen" style="flex:1">Generar PDF</button></div>`;
+    $("#rPer").onchange = e => { $("#rRan").hidden = e.target.value !== "rango"; };
+    $("#rFot").onclick = e => { const b = e.currentTarget, on = b.classList.toggle("on"); b.setAttribute("aria-checked", on); };
+    $("#rGen").onclick = () => generaPDF().catch(e => { toast("No se pudo generar: " + msgErr(e)); const b = $("#rGen"); if (b) b.disabled = false; });
+  });
+}
+function filtraReporte({ nb, est, per, de, ha }) {
+  const t = today(); if (per === "sem") { de = monday(t); ha = addDays(de, 6); } if (per === "mes") { de = t.slice(0, 8) + "01"; const d = parseYmd(de); d.setMonth(d.getMonth() + 1); d.setDate(0); ha = ymd(d); }
+  const en = s => !!s && s >= de && s <= ha;
+  const l = (nb === "all" ? workItems() : itemsOf(nb).filter(i => !esRegistro(i))).filter(i => passFilter(i, est === "todas" ? "all" : est, t) && (per === "todo" || en(i.due) || (i.done && en(tsToYmd(i.doneAt)))));
+  return { l: l.sort(sortItems), rango: per === "todo" ? "Todo el registro" : `${pretty(de)} al ${pretty(ha)}` };
+}
+async function generaPDF() {
+  const v = { nb: $("#rNb").value, est: $("#rEst").value, per: $("#rPer").value, de: $("#rDe").value, ha: $("#rHa").value }, fotos = $("#rFot").classList.contains("on"), tit = $("#rTit").value.trim() || "Reporte de actividades", aut = $("#rAut").value.trim();
+  if (v.per === "rango" && (!v.de || !v.ha || v.de > v.ha)) { toast("Revisa las fechas: \"Desde\" va antes que \"Hasta\""); return; }
+  const { l, rango } = filtraReporte(v); if (!l.length) { toast("No hay actividades con esos filtros"); return; }
+  Object.assign(prefs, { rep: v, repFoto: fotos, repTit: tit, autor: aut }); savePrefs();
+  $("#rGen").disabled = true; const s = stats(l), t = today(), con = fotos ? l.map((i, n) => [i, n + 1]).filter(([i]) => i.photo) : [], figs = [];
+  for (const [i, n] of con) { const m = $("#rMsg"); if (!m) return; m.textContent = `Preparando foto ${figs.length + 1} de ${con.length}`; figs.push([i, n, await photoURL(i).catch(() => null)]); }
+  const est = i => i.done ? (lateDays(i) ? `Hecha, ${lateDays(i)} d tarde` : "Hecha") : i.due && i.due < t ? `Vencida, ${diffDays(t, i.due)} d` : "Pendiente";
+  $("#print").innerHTML = `<header><h1>${esc(tit)}</h1><table class="p-cab"><tr><td><b>Cuaderno</b>${esc(v.nb === "all" ? "Todos" : S.nbs[v.nb].name)}</td><td><b>Periodo</b>${rango}</td><td><b>Elaborado por</b>${esc(aut) || "Sin indicar"}</td><td><b>Fecha</b>${pretty(t)}</td></tr></table></header>
+    <div class="p-kpi">${[[s.total, "Actividades"], [s.done, "Hechas"], [s.pend, "Pendientes"], [s.over, "Vencidas"], [s.pct + "%", "Avance"], [s.plazo == null ? "Sin dato" : s.plazo + "%", "En plazo"]].map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`).join("")}</div>
+    <table class="p-tab"><thead><tr><th>N.°</th><th>Actividad</th><th>Responsable</th><th>Área</th><th>Prioridad</th><th>Tentativa</th><th>Real</th><th>Estado</th></tr></thead><tbody>
+    ${l.map((i, n) => `<tr><td>${n + 1}</td><td><b>${esc(i.text)}</b>${v.nb === "all" ? `<small>${esc(S.nbs[i.nb]?.name || "")}</small>` : ""}${i.subs.map(x => `<small>${x.d ? "☑" : "☐"} ${esc(x.t)}</small>`).join("")}${i.obs ? `<small>Obs.: ${esc(i.obs)}</small>` : ""}</td><td>${esc(i.resp)}</td><td>${esc(i.area)}</td><td>${i.prio[0].toUpperCase() + i.prio.slice(1)}</td><td>${i.due ? pretty(i.due) : ""}${i.time ? " " + i.time : ""}</td><td>${i.done ? pretty(tsToYmd(i.doneAt)) : ""}</td><td class="${i.done ? "" : i.due && i.due < t ? "p-v" : ""}">${est(i)}</td></tr>`).join("")}</tbody></table>
+    ${figs.length ? `<h2>Evidencia fotográfica</h2><div class="p-fot">${figs.map(([i, n, u]) => `<figure>${u ? `<img src="${u}" alt="">` : `<div class="p-no">Foto no disponible en este equipo</div>`}<figcaption><b>N.° ${n}.</b> ${esc(i.text)}${i.done ? ` (${pretty(tsToYmd(i.doneAt))})` : ""}</figcaption></figure>`).join("")}</div>` : ""}
+    <div class="p-fir"><div>Elaborado por<br>${esc(aut)}</div><div>Revisado por</div></div>`;
+  await Promise.all([...document.querySelectorAll("#print img")].map(x => x.decode().catch(() => {})));
+  const b = $("#rGen"); if (b) b.disabled = false; const m = $("#rMsg"); if (m) m.textContent = "Listo. Si no ves la ventana de impresión, toca otra vez Generar PDF.";
+  const nom = `${tit} ${t}`.replace(/[^\p{L}\d _.-]/gu, ""), ant = document.title;
+  if (NATIVE?.print) { NATIVE.print(nom); return; }
+  document.title = nom; window.print(); setTimeout(() => { document.title = ant; }, 1500);
+}
+
+/* ---- respaldo completo con fotos ---- */
+const aDataURL = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(b); });
+function deDataURL(u) { const [h, b] = u.split(","), s = atob(b), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return new Blob([a], { type: (h.match(/^data:(image\/[\w+.-]+)/) || [])[1] || "image/jpeg" }); }
+async function exportCompleto() {
+  const d = exportState(); d.photos = {}; let mal = 0; const l = allItems().filter(i => i.photo);
+  for (const i of l) { try { await photoURL(i); const r = await idbGet(i.id); d.photos[i.id] = await aDataURL(r.blob); } catch (e) { mal++; } }
+  download(new Blob([JSON.stringify(d)], { type: "application/json" }), `cuadernillo-completo-${today()}.json`);
+  if (mal || !NATIVE) toast(`Respaldo con ${l.length - mal} foto${l.length - mal === 1 ? "" : "s"}${mal ? `. ${mal} no se pudieron leer` : ""}`);
+}
+async function importaFotos(ph) {
+  for (const k in ph || {}) { const it = S.items[safeId(k)]; if (!it || it.deleted || !/^data:image\//.test(ph[k])) continue; const v = now(); try { await idbPut(it.id, { blob: deDataURL(ph[k]), v }); } catch (e) { continue; } photoCache.delete(it.id); it.photo = { path: null, v, pending: true }; touch(it, "item"); }
+  commit();
+}
+
+/* ---- versión nueva del APK ---- */
+const apkN = v => +(String(v).match(/(\d+)$/) || [0, 0])[1];
+let apkNuevo = null;
+async function buscaApk(manual) {
+  if (!NATIVE?.version || (!manual && prefs.apkDia === today())) return;
+  try {
+    const l = await (await pide("https://api.github.com/repos/juancnr25/calc-natural/releases?per_page=15", {}, 15000)).json();
+    prefs.apkDia = today(); savePrefs();
+    const x = l.find(r => /^cuadernillo-v/.test(r.tag_name) && r.assets?.[0]); apkNuevo = x && apkN(x.tag_name) > apkN(NATIVE.version()) ? { v: x.tag_name.replace("cuadernillo-", ""), url: x.assets[0].browser_download_url } : null;
+    if (apkNuevo) toast(`Hay una versión nueva: ${apkNuevo.v}`, { label: "Descargar", fn: () => { location.href = apkNuevo.url; } }, 12000); else if (manual) toast("Tienes la última versión");
+  } catch (e) { if (manual) toast("No se pudo consultar: " + msgErr(e)); }
+  if (sheetKind === "settings") renderSettings();
+}
+
+/* ---- novedades, una sola vez por versión ---- */
+function novedades() {
+  prefs.visto = VERSION; savePrefs();
+  const n = [["Hoy", "Reúne lo vencido, lo de hoy y tu turno, de todos los cuadernos."], ["Escribe natural", "Prueba: Revisar eslingas mañana 8am @Carlos #Muelle !alta"], ["Avisos con hora", "Ponle hora a una actividad y te avisa en ese momento."],
+    ["Reporte en PDF", "Menú ⋯ del cuaderno. Incluye indicadores, fotos y firmas."], ["Varias a la vez", "Mantén presionada una actividad para seleccionar y cambiar varias."], ["Papelera", "Lo eliminado se recupera durante 30 días, desde Ajustes."]];
+  openSheet("nov", () => { $("#sheet").innerHTML = `<div class="sh-h"><h3>Novedades de la versión 5</h3><button class="x" data-a="close-sheet" aria-label="Cerrar">×</button></div>${n.map(([t, x]) => `<div class="nov"><b>${t}</b><p>${esc(x)}</p></div>`).join("")}<p class="hint">Ajustes ahora está arriba, en el engranaje.</p><div class="sh-act"><button class="btn am" data-a="close-sheet" style="flex:1">Entendido</button></div>`; });
+}
+function proAccion(a, t) {
+  const id = t.dataset.id;
+  switch (a) {
+    case "pos": reprograma([id]); return true;
+    case "over-fecha": reprograma(workItems().filter(i => !i.done && i.due && i.due < today()).map(i => i.id)); return true;
+    case "sel-on": sel ? selOff() : selOn(); return true;
+    case "flt": abreFiltros(); return true;
+    case "flt-x": flt[t.dataset.k] = ""; renderList(); return true;
+    case "papelera": abrePapelera(); return true;
+    case "pap-res": restaura(id); return true;
+    case "rep": abreReporte(); return true;
+    case "x-full": exportCompleto(); return true;
+    case "smart": prefs.smart = !prefs.smart; savePrefs(); renderSettings(); return true;
+    case "apk": apkNuevo ? location.href = apkNuevo.url : buscaApk(true); return true;
+    case "cal-all": prefs.calAll = !prefs.calAll; savePrefs(); renderCal(); return true;
+    case "novedades": novedades(); return true;
+  }
+  if (a.startsWith("s-")) { selAccion(a); return true; }
+  return false;
+}
+/* teclado en la PC */
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || sheetOpen || $("#dlgBg").classList.contains("open") || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  if (e.key === "Escape" && sel) selOff();
+  else if (e.key === "n") { e.preventDefault(); openItem(null); }
+  else if (e.key === "/") { e.preventDefault(); setView("list"); $("#q").focus(); }
+  else if (/^[1-5]$/.test(e.key) && VIEWS[e.key - 1]) setView(VIEWS[e.key - 1][0]);
+});
+
 /* ---- editor de actividad ---- */
 let draft = null;
 function openItem(id, preset = {}) {
   const base = id ? S.items[id] : normItem({ id: uid(), nb: curNb().id, prio: prefs.lastPrio, created: now(), ...preset });
   if (!base) return;
-  draft = { isNew: !id, it: JSON.parse(JSON.stringify(base)), real: base.done ? tsToYmd(base.doneAt) : "", photoBlob: null, photoChanged: false, previewURL: null };
+  draft = { isNew: !id, it: JSON.parse(JSON.stringify(base)), real: base.done ? tsToYmd(base.doneAt) : "", photoBlob: null, photoChanged: false, previewURL: null, no: new Set(), tocado: {} };
+  const b = draft.it; draft.pre = { due: b.due, time: b.time, resp: b.resp, area: b.area, rec: b.rec, prio: b.prio }; draft.ini = borradorDe({ ...draft, it: { ...b, text: id ? b.text : "" } });
   openSheet("item", renderEditor);
   if (!id) setTimeout(() => $("#eText")?.focus(), 260);
 }
 function readDraft() {
   if (!draft || !$("#eText")) return;
   const it = draft.it;
-  it.text = $("#eText").value; it.due = $("#eDue").value || null; it.resp = $("#eResp").value; it.area = $("#eArea").value;
+  it.text = $("#eText").value; it.due = $("#eDue").value || null; it.time = $("#eTime").value || null; it.resp = $("#eResp").value; it.area = $("#eArea").value;
   it.obs = $("#eObs").value; it.rec = $("#eRec").value || null; it.nb = $("#eNb").value; draft.real = $("#eReal").value;
 }
 function renderEditor() {
@@ -1253,19 +1669,21 @@ function renderEditor() {
   const areas = [...new Set(allItems().map(i => i.area).filter(Boolean))].sort();
   $("#sheet").innerHTML = `<div class="sh-h"><h3>${d.isNew ? "Nueva actividad" : "Editar actividad"}</h3><button class="x" data-a="close-sheet" aria-label="Cerrar">×</button></div>
     <label class="fl" for="eText">Actividad</label>
-    <textarea class="fi" id="eText" rows="2" placeholder="Ej.: Inspección de eslingas en Muelle 1">${esc(it.text)}</textarea>
+    <textarea class="fi" id="eText" rows="2" placeholder="${d.isNew && prefs.smart ? "Ej.: Inspección de eslingas mañana 8am @Carlos #Muelle_1" : "Ej.: Inspección de eslingas en Muelle 1"}">${esc(it.text)}</textarea><div class="hits" id="eHits"></div>
     <label class="fl">Prioridad</label>
     <div class="prio" id="ePrio">${["alta", "media", "baja"].map(p => `<button type="button" data-p="${p}" class="${it.prio === p ? "on" : ""}" style="flex:1">${p[0].toUpperCase() + p.slice(1)}</button>`).join("")}</div>
     <div class="g2">
       <div><label class="fl" for="eDue">Fecha tentativa</label><input type="date" class="fi" id="eDue" value="${it.due || ""}"></div>
+      <div><label class="fl" for="eTime">Hora de aviso</label><input type="time" class="fi" id="eTime" value="${it.time || ""}"></div>
       <div><label class="fl" for="eReal">Fecha real</label><input type="date" class="fi" id="eReal" value="${d.real}"></div>
       <div><label class="fl" for="eResp">Responsable</label><input class="fi" id="eResp" list="dlResp" value="${esc(it.resp)}" placeholder="Nombre" autocomplete="off"></div>
       <div><label class="fl" for="eArea">Área</label><input class="fi" id="eArea" list="dlArea" value="${esc(it.area)}" placeholder="Ej.: Muelle 1" autocomplete="off"></div>
-      <div><label class="fl" for="eRec">Repetición</label><select class="fi" id="eRec"><option value="">No se repite</option>${Object.entries(REC).map(([k, v]) => `<option value="${k}" ${it.rec === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
-      <div><label class="fl" for="eNb">Cuaderno</label><select class="fi" id="eNb">${nbList().map(n => `<option value="${n.id}" ${it.nb === n.id ? "selected" : ""}>${esc(n.name)}</option>`).join("")}</select></div>
+      <div class="g-rec"><label class="fl" for="eRec">Repetición</label><select class="fi" id="eRec"><option value="">No se repite</option>${Object.entries(REC).map(([k, v]) => `<option value="${k}" ${it.rec === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+      <div class="g-nb"><label class="fl" for="eNb">Cuaderno</label><select class="fi" id="eNb">${nbList().map(n => `<option value="${esc(n.id)}" ${it.nb === n.id ? "selected" : ""}>${esc(n.name)}</option>`).join("")}</select></div>
     </div>
     <datalist id="dlResp">${resps.map(r => `<option value="${esc(r)}">`).join("")}</datalist>
     <datalist id="dlArea">${areas.map(r => `<option value="${esc(r)}">`).join("")}</datalist>
+    <p class="hint" id="eAviso" ${it.time ? "" : "hidden"}>${hintAviso()}</p>
     <p class="hint">Al poner la fecha real, la actividad queda como desarrollada.${it.rec ? " Al cerrarla se crea la siguiente repetición." : ""}</p>
     <label class="fl">Subtareas</label>
     <div class="subs" id="eSubs"></div>
@@ -1275,20 +1693,29 @@ function renderEditor() {
     <label class="fl">Evidencia fotográfica</label>
     <div class="photo-box" id="ePhoto"></div>
     <div class="sh-act">
-      ${d.isNew ? "" : `<button class="btn dg" type="button" id="eDel">Eliminar</button>`}
+      ${d.isNew ? "" : `<button class="btn dg" type="button" id="eDel">Eliminar</button><button class="btn gh" type="button" id="eDup">Duplicar</button>`}
       <span class="sp"></span>
       ${d.real ? "" : `<button class="btn gh" type="button" id="eDoneNow">Hecha hoy</button>`}
       <button class="btn am" type="button" id="eSave">Guardar</button>
     </div>`;
   renderSubs(); renderPhotoBox();
-  $("#ePrio").onclick = e => { const b = e.target.closest("[data-p]"); if (!b) return; it.prio = b.dataset.p;
+  $("#ePrio").onclick = e => { const b = e.target.closest("[data-p]"); if (!b) return; it.prio = b.dataset.p; d.tocado.prio = true;
     $("#ePrio").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
   const addSub = () => { const v = $("#eSubNew").value.trim(); if (!v) return; it.subs.push({ id: uid(), t: v, d: false }); $("#eSubNew").value = ""; renderSubs(); $("#eSubNew").focus(); };
   $("#eSubAdd").onclick = addSub;
   $("#eSubNew").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); addSub(); } };
   $("#eSave").onclick = saveDraft;
-  if ($("#eDoneNow")) $("#eDoneNow").onclick = () => { readDraft(); draft.real = today(); saveDraft(); };
-  if ($("#eDel")) $("#eDel").onclick = () => { const id = it.id; closeSheet(); setTimeout(() => delItem(id), 60); };
+  if ($("#eDoneNow")) $("#eDoneNow").onclick = () => { $("#eReal").value = today(); saveDraft(); };
+  if ($("#eDel")) $("#eDel").onclick = () => { const id = it.id; d.guardado = true; closeSheet(); setTimeout(() => delItem(id), 60); };
+  if ($("#eDup")) $("#eDup").onclick = () => { readDraft(); const c = { ...it }; d.guardado = true; closeSheet(); setTimeout(() => {
+    const n = addItem({ ...c, id: uid(), created: now(), done: false, doneAt: null, photo: null, recNext: null, subs: c.subs.map(x => ({ id: uid(), t: x.t, d: false })) }); commit(); openItem(n.id); toast("Copia creada"); }, 80); };
+  if (d.isNew) {
+    $("#eText").oninput = pintaRapido;
+    [["due", "#eDue"], ["time", "#eTime"], ["resp", "#eResp"], ["area", "#eArea"], ["rec", "#eRec"]].forEach(([k, q]) => $(q).addEventListener("input", () => { d.tocado[k] = true; }));
+    $("#eHits").onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.lin) creaLineas(); else { d.no.add(b.dataset.no); pintaRapido(); } };
+    pintaRapido();
+  }
+  $("#eTime").addEventListener("input", () => { $("#eAviso").hidden = !$("#eTime").value; if ($("#eTime").value && !$("#eDue").value) { $("#eDue").value = today(); d.tocado.due = true; } });
   $("#eRec").onchange = () => { readDraft(); renderEditor(); };
 }
 function renderSubs() {
@@ -1321,27 +1748,38 @@ async function onPhotoPicked(e) {
   catch (err) { toast("No se pudo leer la imagen"); }
 }
 async function saveDraft() {
+  if (draft.guardando) return;
   readDraft();
-  const d = draft, src = d.it, text = src.text.trim();
+  const d = draft, src = d.it, text = (d.isNew ? limpiaRapido(src.text, d) : src.text).trim();
   if (!text) { toast("Escribe la actividad"); $("#eText").focus(); buzz("warn"); return; }
-  let it = d.isNew ? null : S.items[src.id];
-  if (!d.isNew && (!it || it.deleted)) { closeSheet(); return; }
-  if (d.isNew) { it = S.items[src.id] = normItem({ ...src, text }); }
-  Object.assign(it, { text, prio: src.prio, due: src.due, resp: src.resp.trim(), area: src.area.trim(), obs: src.obs.trim(),
-    subs: src.subs, rec: src.rec, nb: S.nbs[src.nb] ? src.nb : curNb().id });
+  d.guardando = true;
+  let foto;
   if (d.photoChanged) {
-    if (d.photoBlob) { const v = now(); await idbPut(it.id, { blob: d.photoBlob, v }); photoCache.delete(it.id); it.photo = { path: it.photo?.path || null, v, pending: true }; }
-    else { if (it.photo?.path) S.photoDel.push(it.photo.path); await idbDel(it.id).catch(() => {}); photoCache.delete(it.id); it.photo = null; }
+    if (d.photoBlob) {
+      const v = now();
+      try { await idbPut(src.id, { blob: d.photoBlob, v }); } catch (e) { d.guardando = false; toast("No hay espacio para la foto en este equipo"); return; }
+      foto = { v, pending: true };
+    } else { await idbDel(src.id).catch(() => {}); foto = null; }
+    photoCache.delete(src.id);
   }
+  let it = S.items[src.id]; // se lee después de esperar: la sincronización pudo traer otra versión
+  if (d.isNew) it = S.items[src.id] = normItem({ ...src, text });
+  else if (!it || it.deleted) { d.guardado = true; closeSheet(); toast("Esa actividad ya no existe"); return; }
+  if (it.due !== src.due || it.rec !== src.rec) it.recDay = null;
+  Object.assign(it, { text, prio: src.prio, due: src.due, time: src.due ? src.time : null, resp: src.resp.trim(), area: src.area.trim(), obs: src.obs.trim(),
+    subs: src.subs, rec: src.rec, nb: S.nbs[src.nb] ? src.nb : curNb().id });
+  if (foto) it.photo = { path: it.photo?.path || null, ...foto };
+  else if (foto === null) { if (it.photo?.path) S.photoDel.push(it.photo.path); it.photo = null; }
   touch(it, "item"); markNbUsed(it.nb);
   if (d.real && !it.done) setDone(it, true, d.real);
   else if (d.real && it.done) it.doneAt = ymdToTs(d.real);
   else if (!d.real && it.done) setDone(it, false);
   prefs.lastPrio = src.prio; savePrefs();
   if (d.previewURL) URL.revokeObjectURL(d.previewURL);
-  const isNew = d.isNew;
+  if (it.time && !it.done) pideAvisos();
+  d.guardado = true;
   closeSheet(); commit(); buzz("ok");
-  toast(isNew ? "Actividad agregada" : "Cambios guardados");
+  toast(d.isNew ? "Actividad agregada" : "Cambios guardados");
 }
 
 /* ---- cuadernos ---- */
@@ -1354,13 +1792,16 @@ async function newNb() {
 async function nbMenu(id) {
   const nb = S.nbs[id]; if (!nb) return;
   const a = await dialog({ title: nb.name, msg: `${itemsOf(id).length} actividades`, col: true, buttons: [
+    { label: "Reporte en PDF", value: "rep", kind: "am" }, { label: "Exportar a Excel", value: "xls" }, { label: "Borrar hechas", value: "limpia" },
     { label: "Renombrar", value: "ren", kind: "gh" }, { label: "Eliminar cuaderno", value: "del", kind: "dg" }, { label: "Cancelar", value: null, kind: "gh" }] });
-  if (a === "ren") {
+  if (a === "rep" || a === "limpia") { if (S.active !== id) { S.active = id; persist(); renderAll(); } if (a === "rep") { prefs.rep = { ...(prefs.rep || {}), nb: id }; abreReporte(); } else clearDone(); }
+  else if (a === "xls") exportExcel();
+  else if (a === "ren") {
     const n = await promptDlg("Renombrar cuaderno", "", nb.name);
     if (n) { nb.name = n; nb.auto = false; touch(nb, "nb"); commit(); }
   } else if (a === "del") {
     if (nbList().length === 1) { toast("Debe quedar al menos un cuaderno"); return; }
-    if (!await confirmDlg("Eliminar cuaderno", `Se eliminan "${nb.name}" y sus ${itemsOf(id).length} actividades en todos tus equipos. Puedes recuperarlo desde el historial de versiones.`, "Eliminar", true)) return;
+    if (!await confirmDlg("Eliminar cuaderno", `Se eliminan "${nb.name}" y sus ${itemsOf(id).length} actividades en todos tus equipos. Puedes recuperarlas desde la papelera durante 30 días.`, "Eliminar", true)) return;
     nb.deleted = true; touch(nb, "nb");
     itemsOf(id).forEach(i => { i.deleted = true; touch(i, "item"); });
     if (S.active === id) S.active = nbList()[0].id;
@@ -1370,9 +1811,9 @@ async function nbMenu(id) {
 async function clearDone() {
   const done = itemsOf(curNb().id).filter(i => i.done && !i.id.startsWith("turno-")); // el historial del turno no se borra en bloque
   if (!done.length) { toast("No hay actividades desarrolladas"); return; }
-  if (!await confirmDlg("Borrar desarrolladas", `Se borran ${done.length} actividades hechas de este cuaderno.`, "Borrar", true)) return;
+  if (!await confirmDlg("Borrar desarrolladas", `${done.length} actividades hechas pasan a la papelera.`, "Borrar", true)) return;
   done.forEach(i => { i.deleted = true; touch(i, "item"); }); buzz("warn"); commit();
-  toast(`${done.length} eliminadas`, { label: "Deshacer", fn: () => { done.forEach(i => { i.deleted = false; touch(i, "item"); }); commit(); } });
+  toast(`${done.length} eliminadas`, { label: "Deshacer", fn: () => { done.forEach(({ id }) => { const i = S.items[id]; if (i) { i.deleted = false; touch(i, "item"); } }); commit(); } });
 }
 
 /* ---- reporte ---- */
@@ -1391,32 +1832,38 @@ function copyReport() {
 }
 
 /* ---- Excel y JSON ---- */
-const XH = ["Cuaderno", "Actividad", "Prioridad", "Estado", "Responsable", "Área", "Fecha tentativa", "Fecha real", "En plazo", "Días de atraso", "Repetición", "Subtareas", "Observación", "Evidencia", "ID"];
+const XH = ["Cuaderno", "Actividad", "Prioridad", "Estado", "Responsable", "Área", "Fecha tentativa", "Fecha real", "En plazo", "Días de atraso", "Repetición", "Subtareas", "Observación", "Evidencia", "ID", "Hora de aviso"];
 function xRow(i) {
   const ot = onTime(i);
   return [S.nbs[i.nb]?.name || "", i.text, i.prio, i.done ? "Desarrollada" : (i.due && i.due < today() ? "Vencida" : "Pendiente"),
     i.resp, i.area, pretty(i.due), i.done ? pretty(tsToYmd(i.doneAt)) : "", ot == null ? "" : ot ? "Sí" : "No",
-    i.done ? lateDays(i) : "", i.rec ? REC[i.rec] : "", i.subs.length ? `${i.subs.filter(s => s.d).length}/${i.subs.length}` : "", i.obs, i.photo ? "Sí" : "", i.id];
+    i.done ? lateDays(i) : "", i.rec ? REC[i.rec] : "", i.subs.length ? `${i.subs.filter(s => s.d).length}/${i.subs.length}` : "", i.obs, i.photo ? "Sí" : "", i.id, i.time || ""];
 }
 const fname = ext => `cuadernillo-${today()}.${ext}`;
 function download(blob, name) {
   if (NATIVE) { const r = new FileReader(); r.onload = () => NATIVE.saveFile(name, blob.type || "application/octet-stream", String(r.result).split(",")[1]); r.readAsDataURL(blob); return; }
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 function sheetName(n, used) { let s = String(n).replace(/[\\/?*[\]:]/g, "-").slice(0, 28).trim() || "Cuaderno"; const b = s; let k = 2; while (used.has(s.toLowerCase())) s = b.slice(0, 25) + " " + k++; used.add(s.toLowerCase()); return s; }
-function exportExcel() {
-  if (typeof XLSX === "undefined") { toast("La librería de Excel aún carga, intenta en un segundo"); return; }
+let xlsxP = null;
+function cargaXLSX() { // 880 KB: se carga solo cuando exportas o importas
+  if (typeof XLSX !== "undefined") return Promise.resolve();
+  if (!xlsxP) xlsxP = new Promise((ok, no) => { const e = document.createElement("script"); e.src = "xlsx.full.min.js"; e.onload = ok; e.onerror = () => { xlsxP = null; e.remove(); no(new Error("no se pudo cargar el módulo de Excel")); }; document.head.append(e); });
+  return xlsxP;
+}
+async function exportExcel() {
+  try { await cargaXLSX(); } catch (e) { toast("No se pudo exportar: " + e.message); return; }
   const wb = XLSX.utils.book_new(), used = new Set(["resumen", "todas"]);
-  const g = stats(allItems());
+  const g = stats(workItems());
   const res = [["CUADERNILLO DE APUNTES"], ["Generado", new Date().toLocaleString("es-PE")], [],
     ["Cuaderno", "Total", "Hechas", "Pendientes", "Vencidas", "% Avance", "% En plazo"]];
-  nbList().forEach(n => { const x = stats(itemsOf(n.id)); res.push([n.name, x.total, x.done, x.pend, x.over, x.pct / 100, x.plazo == null ? "" : x.plazo / 100]); });
+  nbList().map(n => [n, itemsOf(n.id).filter(i => !esRegistro(i))]).filter(([n, l]) => n.id !== TNB || l.length).forEach(([n, l]) => { const x = stats(l); res.push([n.name, x.total, x.done, x.pend, x.over, x.pct / 100, x.plazo == null ? "" : x.plazo / 100]); });
   res.push(["TOTAL", g.total, g.done, g.pend, g.over, g.pct / 100, g.plazo == null ? "" : g.plazo / 100]);
   const wr = XLSX.utils.aoa_to_sheet(res); wr["!cols"] = [{ wch: 32 }, { wch: 8 }, { wch: 8 }, { wch: 11 }, { wch: 9 }, { wch: 10 }, { wch: 11 }];
   for (let r = 4; r < res.length; r++) ["F", "G"].forEach(c => { const cell = wr[c + (r + 1)]; if (cell && typeof cell.v === "number") cell.z = "0%"; });
   XLSX.utils.book_append_sheet(wb, wr, "Resumen");
   const cols = [{ wch: 22 }, { wch: 48 }, { wch: 9 }, { wch: 13 }, { wch: 20 }, { wch: 16 }, { wch: 14 }, { wch: 12 }, { wch: 9 }, { wch: 9 }, { wch: 15 }, { wch: 10 }, { wch: 40 }, { wch: 9 }, { wch: 16 }];
   const all = [XH, ...allItems().sort(sortItems).map(xRow)];
-  const wa = XLSX.utils.aoa_to_sheet(all); wa["!cols"] = cols; wa["!autofilter"] = { ref: `A1:O${all.length}` };
+  const wa = XLSX.utils.aoa_to_sheet(all); wa["!cols"] = cols; wa["!autofilter"] = { ref: `A1:P${all.length}` };
   XLSX.utils.book_append_sheet(wb, wa, "Todas");
   nbList().forEach(n => { const rows = [XH, ...itemsOf(n.id).sort(sortItems).map(xRow)]; const ws = XLSX.utils.aoa_to_sheet(rows); ws["!cols"] = cols; XLSX.utils.book_append_sheet(wb, ws, sheetName(n.name, used)); });
   download(new Blob([XLSX.write(wb, { bookType: "xlsx", type: "array" })], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), fname("xlsx")); if (!NATIVE) toast("Excel descargado");
@@ -1430,6 +1877,8 @@ function toV4(d) {
 function applyImport(d, mode) {
   const v = toV4(d); if (!v || !v.nbs.length) throw new Error("Formato no reconocido");
   const keepN = new Set(), keepI = new Set();
+  v.nbs = v.nbs.map(n => ({ ...n, id: safeId(n.id) || uid() }));
+  v.items = v.items.map(x => ({ ...x, id: safeId(x.id) || uid(), nb: safeId(x.nb) }));
   v.nbs.forEach(n => { const nb = S.nbs[n.id] = { id: n.id, name: n.name || "Cuaderno", created: n.created || now(), updated: 0, deleted: false }; touch(nb, "nb"); keepN.add(n.id); });
   v.items.forEach(x => { const it = S.items[x.id] = normItem({ ...x, deleted: false }); touch(it, "item"); keepI.add(it.id); });
   if (mode === "replace") {
@@ -1446,7 +1895,7 @@ async function importJSONData(data) {
     col: true, buttons: [{ label: "Combinar", value: "merge", kind: "am" }, { label: "Reemplazar todo", value: "replace", kind: "dg" }, { label: "Cancelar", value: null }] });
   if (!a) return;
   if (a === "replace" && signedIn()) await saveSnapshot("Antes de importar JSON").catch(() => {});
-  applyImport(data, a); toast("Respaldo importado"); buzz("ok");
+  applyImport(data, a); if (data.photos) await importaFotos(data.photos); toast("Respaldo importado"); buzz("ok");
 }
 function parseCellDate(v) {
   if (v === "" || v == null) return null;
@@ -1464,7 +1913,7 @@ async function importExcel(buf) {
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: "", raw: true });
     let hi = rows.findIndex(r => r.some(c => norm(c) === "actividad")); if (hi < 0) continue;
     const H = rows[hi].map(norm); const col = k => H.findIndex(h => h === k || h.includes(k));
-    const c = { id: H.indexOf("id"), act: col("actividad"), nb: col("cuaderno"), pr: col("prioridad"), est: col("estado"), resp: col("responsable"), area: col("area"), ten: col("tentativa"), real: col("real"), obs: col("observacion"), rec: col("repeticion") };
+    const c = { id: H.indexOf("id"), act: col("actividad"), nb: col("cuaderno"), pr: col("prioridad"), est: col("estado"), resp: col("responsable"), area: col("area"), ten: col("tentativa"), real: col("real"), obs: col("observacion"), rec: col("repeticion"), hora: col("hora de aviso") };
     for (let r = hi + 1; r < rows.length; r++) {
       const row = rows[r], txt = String(row[c.act] || "").trim(); if (!txt) continue;
       const g = k => c[k] >= 0 ? row[c[k]] : "";
@@ -1473,7 +1922,7 @@ async function importExcel(buf) {
       const recS = norm(g("rec")); const rec = recS.includes("laborable") ? "l" : recS.includes("diar") ? "d" : recS.includes("seman") ? "w" : recS.includes("mens") ? "m" : null;
       plan.push({ id: String(g("id") || "").trim(), nbName: String((c.nb >= 0 && g("nb")) || sn).trim(), text: txt,
         prio: ["alta", "media", "baja"].find(p => norm(g("pr")).includes(p)) || "media", due: parseCellDate(g("ten")),
-        done, real: realS, resp: String(g("resp") || "").trim(), area: String(g("area") || "").trim(), obs: String(g("obs") || "").trim(), rec });
+        done, real: realS, resp: String(g("resp") || "").trim(), area: String(g("area") || "").trim(), obs: String(g("obs") || "").trim(), rec, time: (String(g("hora") || "").trim().match(/^\d{1,2}:\d{2}$/) || [""])[0].padStart(5, "0").replace(/^0{5}$/, "") });
     }
   }
   if (!plan.length) { toast("No encontré actividades: la hoja necesita una columna \"Actividad\""); return; }
@@ -1487,7 +1936,7 @@ async function importExcel(buf) {
       if (!nid) { nid = uid(); S.nbs[nid] = { id: nid, name: p.nbName, created: now(), updated: now(), deleted: false }; touch(S.nbs[nid], "nb"); nbByName.set(norm(p.nbName), nid); }
       it = addItem({ nb: nid, text: p.text });
     }
-    Object.assign(it, { text: p.text, prio: p.prio, due: p.due, resp: p.resp, area: p.area, obs: p.obs, rec: p.rec });
+    Object.assign(it, { text: p.text, prio: p.prio, due: p.due, resp: p.resp, area: p.area, obs: p.obs, rec: p.rec, ...(p.time || !p.due ? { time: p.time || null } : {}) });
     if (p.done) { it.done = true; it.doneAt = p.real ? ymdToTs(p.real) : (it.doneAt || now()); } else { it.done = false; it.doneAt = null; }
     touch(it, "item"); markNbUsed(it.nb);
   }
@@ -1497,8 +1946,7 @@ function handleImportFile(f) {
   if (!f) return; const n = f.name.toLowerCase(), rd = new FileReader();
   if (n.endsWith(".json")) { rd.onload = () => { try { importJSONData(JSON.parse(rd.result)); } catch (e) { toast("JSON no válido"); } }; rd.readAsText(f); }
   else if (/\.xlsx?$/.test(n)) {
-    if (typeof XLSX === "undefined") { toast("La librería de Excel aún carga"); return; }
-    rd.onload = () => { importExcel(rd.result).catch(e => toast("No se pudo leer el Excel: " + e.message)); }; rd.readAsArrayBuffer(f);
+    rd.onload = () => { cargaXLSX().then(() => importExcel(rd.result)).catch(e => toast("No se pudo leer el Excel: " + e.message)); }; rd.readAsArrayBuffer(f);
   } else toast("Usa un archivo .json o .xlsx");
 }
 
@@ -1532,25 +1980,29 @@ function renderSettings() {
       <label class="fl" for="cfUrl">URL del proyecto</label><input class="fi" id="cfUrl" value="${esc(sbUrl())}" autocomplete="off" spellcheck="false">
       <label class="fl" for="cfKey">Clave publicable</label><input class="fi" id="cfKey" value="${esc(sbKey())}" autocomplete="off" spellcheck="false">
       <div class="btns"><button class="btn gh sm" data-a="save-conn">Guardar conexión</button></div></details></section>
-  <section class="set"><h4>Recordatorios</h4>
+  <section class="set"><h4>Avisos</h4>
     <div class="set-row"><div class="lb">Aviso diario en el celular<small>${NATIVE ? "Lo genera el propio celular, sin internet: vencidas, para hoy y próximos 3 días." : "Te llega con la app cerrada: vencidas, para hoy y próximos 3 días."}</small></div>
       <button class="sw ${prefs.push ? "on" : ""}" role="switch" aria-checked="${!!prefs.push}" data-a="push-toggle" aria-label="Aviso diario"></button></div>
     <div class="set-row"><div class="lb">Hora del aviso</div><select class="fi" id="pushHour" style="width:auto;min-width:110px">${hours}</select></div>
+    <p class="hint">Las actividades con hora avisan en ese momento${NATIVE ? ", con el aviso diario activo o no. En Xiaomi activa también Inicio automático para esta app: Ajustes de Android › Aplicaciones › Cuadernillo." : " si el aviso está activo en este equipo."}</p>
     ${prefs.push ? `<div class="btns"><button class="btn gh sm" data-a="push-test">Enviar prueba ahora</button></div>` : ""}
     ${iosHint ? `<p class="warn">En iPhone y iPad instala primero la app: Safari › Compartir › "Añadir a pantalla de inicio". Luego activa el aviso desde la app instalada (iOS 16.4 o superior).</p>` : ""}
     ${!signedIn() && !NATIVE ? `<p class="hint">Necesitas iniciar sesión para recibir avisos.</p>` : ""}</section>
+  <section class="set"><h4>Captura rápida</h4>
+    <div class="set-row"><div class="lb">Entender fecha, hora y responsable<small>Al escribir "mañana 8am @Carlos #Muelle !alta" se llenan los campos.</small></div>
+      <button class="sw ${prefs.smart ? "on" : ""}" role="switch" aria-checked="${!!prefs.smart}" data-a="smart" aria-label="Captura rápida"></button></div></section>
   <section class="set"><h4>Vibración háptica</h4>
     <div class="set-row"><div class="lb">Vibrar al tocar y escribir<small>Android vibra siempre. iPhone vibra con iOS 18 o superior al tocar botones. El iPad no tiene motor de vibración.</small></div>
       <button class="sw ${prefs.hap ? "on" : ""}" role="switch" aria-checked="${prefs.hap}" data-a="hap-toggle" aria-label="Vibración"></button></div></section>
   ${signedIn() ? `<section class="set"><h4>Historial de versiones</h4><p class="hint">Se guarda una copia automática por día (se conservan las 40 más recientes).</p>
     <div class="btns"><button class="btn gh sm" data-a="snap-now">Guardar versión ahora</button></div><div id="snapList"><p class="hint">Cargando…</p></div></section>` : ""}
   <section class="set"><h4>Datos</h4>
-    <div class="btns"><button class="btn gh sm" data-a="x-excel">Exportar Excel</button><button class="btn gh sm" data-a="x-json">Exportar JSON</button><button class="btn am sm" data-a="x-import">Importar Excel o JSON</button></div>
+    <div class="btns"><button class="btn gh sm" data-a="x-excel">Exportar Excel</button><button class="btn gh sm" data-a="x-full">Respaldo con fotos</button><button class="btn gh sm" data-a="x-json">Exportar JSON</button><button class="btn gh sm" data-a="papelera">Papelera (${papelera().length})</button><button class="btn am sm" data-a="x-import">Importar Excel o JSON</button></div>
     <p class="hint">Para actualizar desde Excel: exporta, edita o agrega filas y vuelve a importar. La columna ID enlaza cada fila con su actividad.</p></section>
   <section class="set"><h4>Instalar como app</h4>
     ${installEvt && !NATIVE ? `<div class="btns"><button class="btn am sm" data-a="install">Instalar Cuadernillo</button></div>` : ""}
-    <p class="hint">${NATIVE ? "Estás usando el APK de Android. Las versiones nuevas aparecen en GitHub › Releases." : isStandalone() ? "Ya estás usando la app instalada." : isIOS ? "Safari › Compartir › \"Añadir a pantalla de inicio\"." : "Chrome › menú ⋮ › \"Instalar app\" o \"Agregar a pantalla principal\"."}</p></section>
-  ${NATIVE ? "" : `<div class="btns"><button class="btn gh" data-a="t-actualiza">Buscar actualización</button></div>`}<p class="ver">Cuadernillo ${VERSION}${NATIVE ? "" : `<br>${esc(location.host + location.pathname)}`}</p>`;
+    <p class="hint">${NATIVE ? "Estás usando el APK de Android. La app revisa una vez al día si hay una versión nueva." : isStandalone() ? "Ya estás usando la app instalada." : isIOS ? "Safari › Compartir › \"Añadir a pantalla de inicio\"." : "Chrome › menú ⋮ › \"Instalar app\" o \"Agregar a pantalla principal\"."}</p></section>
+  <div class="btns">${NATIVE ? (NATIVE.version ? `<button class="btn ${apkNuevo ? "am" : "gh"}" data-a="apk">${apkNuevo ? "Descargar " + apkNuevo.v : "Buscar actualización"}</button>` : "") : `<button class="btn gh" data-a="t-actualiza">Buscar actualización</button>`}<button class="btn gh" data-a="novedades">Novedades</button></div><p class="ver">Cuadernillo ${VERSION}${NATIVE ? (NATIVE.version ? ` · APK ${esc(NATIVE.version())}` : "") : `<br>${esc(location.host + location.pathname)}`}</p>`;
   const ph = $("#pushHour"); if (ph) ph.onchange = () => changePushHour(ph.value);
   if (signedIn()) loadSnaps();
 }
@@ -1571,13 +2023,15 @@ document.addEventListener("click", async e => {
   const t = e.target.closest("[data-a]"); if (!t) return;
   const a = t.dataset.a, id = t.dataset.id;
   if (t.tagName === "BUTTON" || a !== "open") e.stopPropagation();
+  if (sel && t.closest(".act") && ["open", "toggle", "del", "pos"].includes(a)) { selToggle(t.closest(".act").dataset.id); return; }
   if (a.startsWith("t-")) { tAccion(a, t); return; }
+  if (proAccion(a, t)) return;
   switch (a) {
     case "toggle": toggle(id); break;
     case "open": openItem(id); break;
     case "del": delItem(id); break;
     case "view": setView(t.dataset.v); break;
-    case "nb": S.active = id; persist(); calRef = today(); renderAll(); break;
+    case "nb": S.active = id; persist(); calRef = today(); if (prefs.view === "hoy" || prefs.view === "turno") setView("list"); renderAll(); break;
     case "nbmenu": nbMenu(id || curNb().id); break;
     case "newnb": newNb(); break;
     case "filter": prefs.filter = t.dataset.f; savePrefs(); if (t.id === "reminder" && prefs.view !== "list") setView("list"); renderView(); break;
@@ -1590,7 +2044,6 @@ document.addEventListener("click", async e => {
     case "add-day": openItem(null, { due: t.dataset.ds }); break;
     case "kpi-scope": prefs.kpiScope = t.dataset.s; savePrefs(); renderKpi(); break;
     case "report": copyReport(); break;
-    case "print": window.print(); break;
     case "cleardone": clearDone(); break;
     case "settings": openSheet("settings", renderSettings); break;
     case "close-sheet": closeSheet(); break;
@@ -1618,9 +2071,10 @@ document.addEventListener("keydown", e => {
 $("#composer").addEventListener("submit", e => {
   e.preventDefault();
   const txt = $("#cText").value.trim(); if (!txt) return;
-  addItem({ text: txt, due: $("#cDue").value || null, prio: prefs.lastPrio });
-  $("#cText").value = ""; $("#cDue").value = ""; $("#cText").focus(); buzz("ok"); commit();
+  $("#cText").value = ""; creaRapida(txt, { due: $("#cDue").value || null }); $("#cDue").value = ""; $("#cText").focus();
 });
+$("#qa").addEventListener("submit", e => { e.preventDefault(); const i = $("#qaIn"), v = i.value.trim(); if (!v) return; i.value = ""; $("#qaHits").innerHTML = ""; creaRapida(v); });
+$("#qaIn").addEventListener("input", e => { $("#qaHits").innerHTML = prefs.smart ? leerRapido(e.target.value).hits.map(h => `<span class="hit">${esc(h.l)}</span>`).join("") : ""; });
 $("#q").addEventListener("input", e => { query = e.target.value; renderList(); });
 $("#fileImport").addEventListener("change", e => { handleImportFile(e.target.files[0]); e.target.value = ""; });
 $("#photoCam").addEventListener("change", onPhotoPicked);
@@ -1633,6 +2087,8 @@ addEventListener("online", () => sync());
 addEventListener("offline", () => setSync("off", "Sin conexión: tus cambios quedan en el equipo"));
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { renderAll(); sync(); } });
 setInterval(() => { if (!document.hidden) sync(); }, 45000);
+let diaVisto = today();
+setInterval(() => { const t = today(); if (t === diaVisto) return; if (calRef === diaVisto) calRef = t; diaVisto = t; renderAll(); }, 20000);
 
 /* ---- service worker y actualizaciones ----
    La versión nueva se activa sola. La página se recarga cuando no estás escribiendo ni con una ventana abierta. */
@@ -1641,8 +2097,8 @@ const ocupado = () => sheetOpen || $("#dlgBg").classList.contains("open") || /^(
 function aplicaVersion() { if (!swPend) return; if (ocupado()) { setTimeout(aplicaVersion, 3000); return; } swPend = false; location.reload(); }
 function buscaVersion() { if (swReg && now() - swT > 60000) { swT = now(); swReg.update().catch(() => {}); } }
 if ("serviceWorker" in navigator && !NATIVE) {
-  const habia = !!navigator.serviceWorker.controller; // en la primera visita no hace falta recargar
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (habia && !swPend) { swPend = true; aplicaVersion(); } });
+  let habia = !!navigator.serviceWorker.controller; // el primer cambio de una instalación nueva no trae otra versión; los siguientes sí
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!habia) { habia = true; return; } if (!swPend) { swPend = true; aplicaVersion(); } });
   const reg = async () => { try { swReg = await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }); swReg.waiting?.postMessage("SKIP"); buscaVersion(); } catch (e) {} };
   if (document.readyState === "complete") reg(); else addEventListener("load", reg);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) buscaVersion(); });
@@ -1653,31 +2109,53 @@ async function actualizaYa() {
   toast("Buscando versión nueva");
   let v; try { v = (await (await fetch("app.js?t=" + now(), { cache: "no-store" })).text()).match(/VERSION = "([^"]+)"/)[1]; } catch (e) { toast("Sin conexión: inténtalo con internet"); return; }
   if (v === VERSION) { toast(`Tienes la última versión publicada aquí: ${VERSION}`); return; }
+  toast(`Descargando ${v}`, null, 15000);
+  try { // Camino normal: espera a que la versión nueva quede descargada y activa, y recarga desde ella.
+    const r = swReg || await navigator.serviceWorker.getRegistration(), cambio = new Promise(ok => navigator.serviceWorker.addEventListener("controllerchange", () => ok(true), { once: true }));
+    if (r) { await r.update(); const w = r.installing || r.waiting; if (w) { r.waiting?.postMessage("SKIP"); if (await Promise.race([cambio, new Promise(ok => setTimeout(ok, 20000))])) { location.reload(); return; } } }
+  } catch (e) {}
   // Salida segura: quita solo la caché de la app. Tus actividades viven en otro almacén y no se tocan.
-  try { for (const k of await caches.keys()) if (k.startsWith("cuadernillo-v")) await caches.delete(k); await (swReg || await navigator.serviceWorker.getRegistration())?.unregister(); } catch (e) {}
+  const vacia = async () => { for (const k of await caches.keys()) if (k.startsWith("cuadernillo-v")) await caches.delete(k); };
+  try {
+    await vacia(); await (swReg || await navigator.serviceWorker.getRegistration())?.unregister();
+    // GitHub Pages permite reutilizar archivos 10 minutos: "reload" renueva también esa caché del navegador.
+    await Promise.all(["./", "app.js", "guia.js", "config.js"].map(f => fetch(f, { cache: "reload" }))); await vacia();
+  } catch (e) {}
   location.reload();
 }
 
 /* ---- arranque ---- */
 (function boot() {
   const qp = new URLSearchParams(location.search);
-  if (qp.get("v") && ["list", "cal", "kpi", "turno"].includes(qp.get("v"))) prefs.view = qp.get("v");
+  if (qp.get("v") && VIEWS.some(x => x[0] === qp.get("v"))) prefs.view = qp.get("v");
   if (qp.get("f") && FILTERS.some(f => f[0] === qp.get("f"))) prefs.filter = qp.get("f");
+  else if (!prefs.v5) prefs.view = "hoy";
+  prefs.v5 = true; savePrefs();
+  const abrir = qp.get("id"), llega = [qp.get("st_title"), qp.get("st"), qp.get("st_url")].filter(Boolean).join("\n");
   if (qp.toString()) history.replaceState(null, "", location.pathname);
   renderNav(); renderAll(); persist();
   if (!signedIn()) setSync("local", cloudReady() ? "Inicia sesión en Ajustes para sincronizar" : "Solo en este equipo");
-  loginFromHash().then(() => sync());
+  rescate(); limpiaPapelera();
+  if (allItems().length) navigator.storage?.persist?.().catch(() => {}); // pide que el sistema no borre los datos
+  if (abrir && S.items[abrir] && !S.items[abrir].deleted) openItem(abrir);
+  else if (llega) openItem(null, { text: llega });
+  else if (!recibeTexto() && prefs.visto !== VERSION && allItems().length) novedades();
+  if (!allItems().length) { prefs.visto = VERSION; savePrefs(); }
+  loginFromHash().then(() => sync()); setTimeout(() => buscaApk(false), 6000);
 })();
+/* texto compartido desde otra app hacia el APK */
+function recibeTexto() { const x = NATIVE?.takeShared?.(); if (!x) return false; if (x.startsWith("id:")) { const i = S.items[x.slice(3)]; if (i && !i.deleted) openItem(i.id); } else openItem(null, { text: x }); return true; }
 
 window.__androidBack = () => {
   if ($("#dlgBg").classList.contains("open")) { $("#dlgBg").click(); return true; }
   if ($("#lightbox").classList.contains("open")) { $("#lightbox").classList.remove("open"); return true; }
+  if (sel && !sheetOpen) { selOff(); return true; }
   if (sheetOpen) { hideSheet(); return true; }
-  if (prefs.view !== "list") { setView("list"); return true; }
+  if (prefs.view !== "hoy") { setView("hoy"); return true; }
   return false;
 };
 // el APK avisa cuando vuelve a primer plano
-window.__appResume = () => { renderAll(); sync(); };
+window.__appResume = () => { renderAll(); sync(); recibeTexto(); buscaApk(false); };
 
 // acceso para pruebas en consola
 window.__cuad = { get S() { return S; }, sync, stats, VERSION };
