@@ -1,7 +1,7 @@
 /* Cuadernillo de apuntes v4 · vanilla JS, offline-first, Supabase por usuario */
 (() => {
 "use strict";
-const VERSION = "4.3.1";
+const VERSION = "4.3.2";
 const CFG = window.CUAD_CONFIG || {};
 const LS = { state:"cuad_state_v4", session:"cuad_session_v4", prefs:"cuad_prefs_v4",
              legacy:"libreta_auditoria_v1", legacyCfg:"cuadernillo_sync_cfg", legacyHap:"cuadernillo_hap" };
@@ -1214,6 +1214,7 @@ async function gCamine() { const v = await promptDlg("¿Cuántos minutos caminas
 function gAccion(a, t) {
   switch (a) {
     case "t-empleos": NATIVE.openApp(EMPLEOS.pkg, EMPLEOS.url); return true;
+    case "t-actualiza": actualizaYa(); return true;
     case "t-prog": gPrograma(); return true;
     case "t-lec": gLeccion(t.dataset.id, t.dataset.rep); return true;
     case "t-op": { const i = +t.dataset.i; lec.sel[i] = lec.ops[i][+t.dataset.j]; gQuiz(); return true; }
@@ -1549,7 +1550,7 @@ function renderSettings() {
   <section class="set"><h4>Instalar como app</h4>
     ${installEvt && !NATIVE ? `<div class="btns"><button class="btn am sm" data-a="install">Instalar Cuadernillo</button></div>` : ""}
     <p class="hint">${NATIVE ? "Estás usando el APK de Android. Las versiones nuevas aparecen en GitHub › Releases." : isStandalone() ? "Ya estás usando la app instalada." : isIOS ? "Safari › Compartir › \"Añadir a pantalla de inicio\"." : "Chrome › menú ⋮ › \"Instalar app\" o \"Agregar a pantalla principal\"."}</p></section>
-  <p class="ver">Cuadernillo ${VERSION}</p>`;
+  ${NATIVE ? "" : `<div class="btns"><button class="btn gh" data-a="t-actualiza">Buscar actualización</button></div>`}<p class="ver">Cuadernillo ${VERSION}${NATIVE ? "" : `<br>${esc(location.host + location.pathname)}`}</p>`;
   const ph = $("#pushHour"); if (ph) ph.onchange = () => changePushHour(ph.value);
   if (signedIn()) loadSnaps();
 }
@@ -1633,20 +1634,28 @@ addEventListener("offline", () => setSync("off", "Sin conexión: tus cambios que
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { renderAll(); sync(); } });
 setInterval(() => { if (!document.hidden) sync(); }, 45000);
 
-/* ---- service worker y actualizaciones ---- */
+/* ---- service worker y actualizaciones ----
+   La versión nueva se activa sola. La página se recarga cuando no estás escribiendo ni con una ventana abierta. */
+let swReg = null, swT = 0, swPend = false;
+const ocupado = () => sheetOpen || $("#dlgBg").classList.contains("open") || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "");
+function aplicaVersion() { if (!swPend) return; if (ocupado()) { setTimeout(aplicaVersion, 3000); return; } swPend = false; location.reload(); }
+function buscaVersion() { if (swReg && now() - swT > 60000) { swT = now(); swReg.update().catch(() => {}); } }
 if ("serviceWorker" in navigator && !NATIVE) {
-  addEventListener("load", async () => {
-    try {
-      const reg = await navigator.serviceWorker.register("sw.js");
-      const offer = w => toast("Hay una versión nueva", { label: "Actualizar", fn: () => w.postMessage("SKIP") });
-      if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
-      reg.addEventListener("updatefound", () => { const w = reg.installing;
-        w && w.addEventListener("statechange", () => { if (w.state === "installed" && navigator.serviceWorker.controller) offer(w); }); });
-      let reloaded = false;
-      navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloaded) { reloaded = true; location.reload(); } });
-      setInterval(() => reg.update().catch(() => {}), 30 * 60 * 1000);
-    } catch (e) {}
-  });
+  const habia = !!navigator.serviceWorker.controller; // en la primera visita no hace falta recargar
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (habia && !swPend) { swPend = true; aplicaVersion(); } });
+  const reg = async () => { try { swReg = await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }); swReg.waiting?.postMessage("SKIP"); buscaVersion(); } catch (e) {} };
+  if (document.readyState === "complete") reg(); else addEventListener("load", reg);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) buscaVersion(); });
+  addEventListener("pageshow", buscaVersion);
+  setInterval(buscaVersion, 30 * 60 * 1000);
+}
+async function actualizaYa() {
+  toast("Buscando versión nueva");
+  let v; try { v = (await (await fetch("app.js?t=" + now(), { cache: "no-store" })).text()).match(/VERSION = "([^"]+)"/)[1]; } catch (e) { toast("Sin conexión: inténtalo con internet"); return; }
+  if (v === VERSION) { toast(`Tienes la última versión publicada aquí: ${VERSION}`); return; }
+  // Salida segura: quita solo la caché de la app. Tus actividades viven en otro almacén y no se tocan.
+  try { for (const k of await caches.keys()) if (k.startsWith("cuadernillo-v")) await caches.delete(k); await (swReg || await navigator.serviceWorker.getRegistration())?.unregister(); } catch (e) {}
+  location.reload();
 }
 
 /* ---- arranque ---- */

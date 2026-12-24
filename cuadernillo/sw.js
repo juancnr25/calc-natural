@@ -1,13 +1,14 @@
 /* Cuadernillo de apuntes · Service Worker v4 */
-const CACHE = "cuadernillo-v4.3.1";
+const CACHE = "cuadernillo-v4.3.2";
 const FONTS = "cuadernillo-fonts";
 const ASSETS = ["./", "./index.html", "./app.js", "./guia.js", "./config.js", "./xlsx.full.min.js", "./manifest.webmanifest",
   "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./apple-touch-icon.png"];
 
-self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS))); });
+self.addEventListener("install", e => { // "reload" salta la caché HTTP: sin eso podía guardar un app.js viejo dentro de la versión nueva.
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(a => new Request(a, { cache: "reload" })))).then(() => self.skipWaiting())); });
 self.addEventListener("message", e => { if (e.data === "SKIP") self.skipWaiting(); });
 self.addEventListener("activate", e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== FONTS).map(k => caches.delete(k))))
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("cuadernillo-") && k !== CACHE && k !== FONTS).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -22,15 +23,16 @@ self.addEventListener("fetch", e => {
     }));
     return;
   }
+  if (url.searchParams.has("t")) return; // comprobación de versión: directo a la red
   if (url.origin !== self.location.origin) return; // Supabase siempre directo a la red
   // Navegación y config: red primero (cambios al instante), caché si no hay señal
   if (req.mode === "navigate" || url.pathname.endsWith("/config.js")) {
     e.respondWith(fetch(req).then(res => { const cp = res.clone(); caches.open(CACHE).then(c => c.put(req.mode === "navigate" ? "./index.html" : req, cp)); return res; })
-      .catch(() => caches.match(req.mode === "navigate" ? "./index.html" : req).then(r => r || caches.match("./"))));
+      .catch(() => caches.open(CACHE).then(c => c.match(req.mode === "navigate" ? "./index.html" : req).then(r => r || c.match("./")))));
     return;
   }
   // Resto del app shell: caché primero
-  e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(res => {
+  e.respondWith(caches.open(CACHE).then(c => c.match(req, { ignoreSearch: true })).then(hit => hit || fetch(req).then(res => {
     if (res.ok) { const cp = res.clone(); caches.open(CACHE).then(c => c.put(req, cp)); } return res; })));
 });
 
