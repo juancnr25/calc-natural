@@ -1,0 +1,17 @@
+{
+  "name": "colita-robot-servidor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Servidor de voz de Colita para la placa ESP32-S3 (protocolo XiaoZhi) y simulador para el celular",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node servidor.mjs",
+    "prueba": "node --test pruebas/servidor.test.mjs"
+  },
+  "dependencies": {
+    "@echogarden/fvad-wasm": "0.2.0",
+    "opusscript": "0.1.1",
+    "ws": "8.23.4"
+  }
+}

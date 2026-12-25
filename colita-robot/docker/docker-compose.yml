@@ -1,0 +1,16 @@
+# Servidor comunitario xiaozhi-esp32-server (alternativa para laptop o VPS)
+services:
+  colita:
+    image: ghcr.io/xinnan-tech/xiaozhi-esp32-server:server_latest
+    container_name: colita
+    restart: always
+    security_opt: ["seccomp:unconfined"]
+    environment:
+      - TZ=America/Lima
+    ports:
+      - "8000:8000"      # en un VPS usa "127.0.0.1:8000:8000"
+      - "8003:8003"      # en un VPS usa "127.0.0.1:8003:8003"
+    volumes:
+      - ./data:/opt/xiaozhi-esp32-server/data
+      # añade language=es a las peticiones de transcripción
+      - ./asr_openai_es.py:/opt/xiaozhi-esp32-server/core/providers/asr/openai.py:ro

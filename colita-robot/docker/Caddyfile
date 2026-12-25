@@ -1,0 +1,17 @@
+# HTTPS y filtro por MAC para el servidor comunitario en un VPS.
+# Cambia el dominio y la MAC de tu placa.
+colita.tudominio.com {
+  @miplaca {
+    path /xiaozhi/ota/*
+    header Device-Id aa:bb:cc:dd:ee:ff
+  }
+  handle @miplaca {
+    reverse_proxy 127.0.0.1:8003
+  }
+  handle /xiaozhi/v1/* {
+    reverse_proxy 127.0.0.1:8000
+  }
+  handle {
+    respond 403
+  }
+}

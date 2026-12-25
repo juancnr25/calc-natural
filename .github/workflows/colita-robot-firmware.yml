@@ -1,0 +1,48 @@
+# Compila el firmware de la placa. Ejecútalo desde la pestaña Actions y descarga "firmware-colita".
+# Graba merged-binary.bin en la dirección 0x0 con https://espressif.github.io/esptool-js/
+name: Firmware Colita Robot
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/colita-robot-firmware.yml'
+  workflow_dispatch:
+    inputs:
+      placa:
+        description: Placa
+        type: choice
+        default: waveshare/esp32-s3-touch-lcd-1.54
+        options:
+          - waveshare/esp32-s3-touch-lcd-1.54
+      activacion:
+        description: Palabra de activación
+        type: choice
+        default: wn9_sophia_tts
+        options:
+          - wn9_sophia_tts
+          - wn9l_heygigi_tts3
+          - wn9_jarvis_tts
+permissions:
+  contents: read
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    container: espressif/idf:release-v6.1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: 78/xiaozhi-esp32
+          ref: v2.6.1
+      - name: Compilar
+        shell: bash
+        env:
+          PLACA: ${{ inputs.placa || 'waveshare/esp32-s3-touch-lcd-1.54' }}
+          ACTIVACION: ${{ inputs.activacion || 'wn9_sophia_tts' }}
+        run: |
+          source "$IDF_PATH/export.sh"
+          python scripts/build.py "$PLACA" --language es-ES --wake-word "$ACTIVACION"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: firmware-colita
+          path: build/merged-binary.bin
+          if-no-files-found: error

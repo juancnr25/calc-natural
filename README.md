@@ -17,3 +17,13 @@ Este repositorio también aloja el **Cuadernillo de apuntes** (actividades, cale
 - **Versión 5:** vista Hoy, captura en lenguaje natural (`leerRapido`), hora de aviso, selección múltiple, papelera de 30 días, reporte en PDF con fotos y respaldo completo con fotos (`exportCompleto`).
 - **Avisos con hora:** en el APK los programa `Reminders.java`; en la PWA los envía la función `recordatorios` de Supabase, que corre cada 5 minutos.
 - **Datos:** `localStorage` guarda el estado y IndexedDB guarda fotos, audio y una copia del estado para rescate. La sincronización conserva la última edición de cada registro.
+
+## Colita Robot
+
+La carpeta `colita-robot/` guarda el servidor de voz de Colita para la placa Waveshare ESP32-S3 y un simulador para probarla en el celular. Se instala en Termux con:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/juancnr25/calc-natural/main/colita-robot/instalar.sh | bash
+```
+
+El workflow `Firmware Colita Robot` compila el firmware de la placa. Los detalles están en `colita-robot/README.md`. No subas claves: este repositorio es público.

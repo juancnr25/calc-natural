@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Colita Robot</title>
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Colita Robot">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="gatita.css">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <h1>Colita Robot</h1>
+  <p id="servicio" class="dato">Buscando el servidor…</p>
+</header>
+
+<main>
+  <!-- PROBAR -->
+  <section id="v-probar" class="vista activa" aria-label="Probar">
+    <div id="falta" class="aviso" hidden><p>Pega tu clave de Groq o Mistral para que Colita te entienda y responda.</p><button class="boton" data-ir="claves">Poner mis claves</button></div>
+    <div class="placa">
+      <div class="lcd" id="lcd">
+        <div class="barra dato"><span id="hora">--:--</span><span id="estado" role="status" aria-live="polite">En reposo</span><span id="bateria"></span></div>
+        <svg id="mascot" class="cat sleep" viewBox="14 18 188 188" aria-label="Colita, gatita voxel">
+    <defs>
+      <radialGradient id="gSpot"><stop offset="0" style="stop-color:var(--amber)" stop-opacity=".40"/><stop offset=".6" style="stop-color:var(--amber)" stop-opacity=".12"/><stop offset="1" style="stop-color:var(--amber)" stop-opacity="0"/></radialGradient>
+    </defs>
+    <circle class="spot" cx="108" cy="118" r="96" fill="url(#gSpot)"/>
+    <ellipse class="shadow" cx="110" cy="194" rx="58" ry="7" fill="#000" opacity=".35"/>
+    <g class="act"><g class="sway"><g class="body">
+      <!-- cola rayada (detrás) -->
+      <g class="tail">
+        <path d="M140 182 L172 182 L178 160 L178 118" fill="none" stroke="#ffffff" stroke-width="13" stroke-linejoin="miter"/>
+        <path d="M140 182 L172 182 L178 160 L178 118" fill="none" stroke="#6b7280" stroke-width="13" stroke-dasharray="9 11" stroke-dashoffset="-4" stroke-linejoin="miter"/>
+        <rect x="171.5" y="112" width="13" height="8" fill="#6b7280"/>
+      </g>
+      <!-- cuerpo sentado -->
+      <polygon points="144,128 154,121 154,178 144,186" fill="#d6d6d6" stroke="rgba(0,0,0,.16)" stroke-width="1"/>
+      <rect x="146" y="132" width="8" height="6" fill="#bdbdbd"/><rect x="146" y="146" width="8" height="6" fill="#bdbdbd"/>
+      <rect x="66" y="166" width="14" height="22" fill="#ececec" stroke="rgba(0,0,0,.16)" stroke-width="1"/>
+      <rect x="140" y="166" width="12" height="22" fill="#dcdcdc" stroke="rgba(0,0,0,.16)" stroke-width="1"/>
+      <rect x="74" y="128" width="70" height="58" fill="#ffffff" stroke="rgba(0,0,0,.16)" stroke-width="1"/>
+      <rect x="74" y="128" width="70" height="6" fill="#bdbdbd" opacity=".5"/>
+      <!-- cabeza -->
+      <g class="face">
+        <g class="earL"><polygon points="60,58 60,36 67,36 67,24 79,24 79,34 87,34 87,46 94,46 94,58" fill="#e9e9e9" stroke="rgba(0,0,0,.16)" stroke-width="1"/><polygon points="66,58 66,40 72,40 72,30 76,30 76,40 82,40 82,50 88,50 88,58" fill="#ffb6c1"/></g>
+        <g class="earR"><polygon points="156,58 156,36 149,36 149,24 137,24 137,34 129,34 129,46 122,46 122,58" fill="#d9d9d9" stroke="rgba(0,0,0,.16)" stroke-width="1"/><polygon points="150,58 150,40 144,40 144,30 140,30 140,40 134,40 134,50 128,50 128,58" fill="#ffb6c1"/></g>
+        <polygon points="58,58 70,49 170,49 158,58" fill="#e4e4e4" stroke="rgba(0,0,0,.16)" stroke-width="1"/>
+        <rect x="88" y="49" width="10" height="9" fill="#6b7280" opacity=".85"/><rect x="104" y="49" width="10" height="9" fill="#6b7280" opacity=".85"/><rect x="120" y="49" width="10" height="9" fill="#6b7280" opacity=".85"/>
+        <polygon points="158,58 170,49 170,128 158,136" fill="#cfcfcf" stroke="rgba(0,0,0,.16)" stroke-width="1"/>
+        <rect x="160" y="66" width="10" height="7" fill="#bdbdbd"/><rect x="160" y="84" width="10" height="7" fill="#bdbdbd"/>
+        <rect x="58" y="58" width="100" height="78" fill="#ffffff" stroke="rgba(0,0,0,.16)" stroke-width="1"/>
+        <!-- rayas atigradas de la frente -->
+        <rect x="88" y="58" width="10" height="14" fill="#6b7280"/><rect x="104" y="58" width="10" height="18" fill="#6b7280"/><rect x="120" y="58" width="10" height="14" fill="#6b7280"/>
+        <rect x="58" y="66" width="12" height="7" fill="#bdbdbd"/><rect x="58" y="80" width="10" height="7" fill="#bdbdbd"/><rect x="148" y="66" width="10" height="7" fill="#bdbdbd"/>
+        <rect class="blush" x="70" y="104" width="10" height="5" fill="#ffb6c1"/><rect class="blush" x="136" y="104" width="10" height="5" fill="#ffb6c1"/>
+        <g class="eyes"><rect x="80" y="86" width="10" height="13" fill="#000000"/><rect x="126" y="86" width="10" height="13" fill="#000000"/><rect x="85" y="88" width="3" height="3" fill="#fff"/><rect x="131" y="88" width="3" height="3" fill="#fff"/></g>
+        <g class="hap" stroke="#000000" stroke-width="5" fill="none" stroke-linejoin="miter"><path d="M77 98 L85 89 L93 98"/><path d="M123 98 L131 89 L139 98"/></g>
+        <g class="big"><rect x="77" y="82" width="15" height="19" fill="#000000"/><rect x="124" y="82" width="15" height="19" fill="#000000"/><rect x="85" y="85" width="4" height="4" fill="#fff"/><rect x="132" y="85" width="4" height="4" fill="#fff"/></g>
+        <g class="wink" stroke="#000000" stroke-width="5" fill="none"><path d="M77 93 L93 93"/></g>
+        <g class="ko" stroke="#000000" stroke-width="4" stroke-linecap="square"><path d="M79 87 L91 99 M91 87 L79 99"/><path d="M125 87 L137 99 M137 87 L125 99"/></g>
+        <g class="zze" stroke="#000000" stroke-width="4" fill="none" stroke-linecap="square"><path d="M77 92 L85 96 L93 92"/><path d="M123 92 L131 96 L139 92"/></g>
+        <g class="bsad" stroke="#000000" stroke-width="4" stroke-linecap="square"><path d="M77 82 L91 77"/><path d="M139 82 L125 77"/></g>
+        <g class="bfoc" stroke="#000000" stroke-width="4.5" stroke-linecap="square"><path d="M76 76 L92 83"/><path d="M140 76 L124 83"/></g>
+        <g class="tears" fill="#4fc3f7"><rect class="tear" x="81" y="99" width="5" height="16"/><rect class="tear" x="130" y="99" width="5" height="16"/></g>
+        <g class="whisk" fill="#000000">
+          <rect x="36" y="100" width="30" height="4"/><rect x="38" y="110" width="28" height="4"/>
+          <rect x="150" y="100" width="32" height="4"/><rect x="150" y="110" width="30" height="4"/>
+        </g>
+        <rect x="103" y="100" width="10" height="6" fill="#ffb6c1"/><rect x="105" y="106" width="6" height="2" fill="#e5949f"/>
+        <rect class="mopen" x="101" y="112" width="14" height="9" fill="#3b0a14"/><rect class="tongue" x="104" y="117" width="8" height="4" fill="#ff8fa3"/>
+        <path class="mw" d="M100 111 L104 115 L108 111 L112 115 L116 111" stroke="#000000" stroke-width="2.6" fill="none" stroke-linejoin="miter"/>
+      </g>
+      <!-- patas delanteras -->
+      <g class="pawL"><rect x="82" y="160" width="16" height="30" fill="#ffffff" stroke="rgba(0,0,0,.16)" stroke-width="1"/><rect x="82" y="185" width="16" height="5" fill="#f1f1f1"/><rect x="89" y="185" width="2" height="5" fill="#bdbdbd"/></g>
+      <g class="pawR"><rect x="120" y="160" width="16" height="30" fill="#ffffff" stroke="rgba(0,0,0,.16)" stroke-width="1"/><rect x="120" y="185" width="16" height="5" fill="#f1f1f1"/><rect x="127" y="185" width="2" height="5" fill="#bdbdbd"/></g>
+    </g></g></g>
+    <g class="burst" stroke="#ffc400" stroke-width="5" stroke-linecap="square"><path d="M176 32 L182 20"/><path d="M187 40 L199 32"/><path d="M190 52 L202 52"/><path d="M40 32 L34 20"/><path d="M29 40 L17 32"/><path d="M26 52 L14 52"/></g>
+    <path class="heart" d="M34 70 l6 -6 6 0 4 4 4 -4 6 0 6 6 0 6 -16 16 -16 -16z" fill="#ff5ca8"/>
+    <text class="qm" x="174" y="46" font-size="38" font-weight="900" font-family="system-ui,sans-serif" fill="#ffc400">?</text>
+    <g class="think" fill="#ff5ca8"><rect x="168" y="36" width="7" height="7"/><rect x="182" y="36" width="7" height="7"/><rect x="196" y="36" width="7" height="7"/></g>
+    <g class="zzz" fill="#ff5ca8" font-family="system-ui,sans-serif" font-weight="900"><text x="166" y="48" font-size="15">z</text><text x="179" y="34" font-size="20">z</text><text x="194" y="18" font-size="25">z</text></g>
+    <g class="dizzy" fill="#ffc400"><g class="spin"><path d="M66 117L68.1 121.9L73 124L68.1 126.1L66 131L63.9 126.1L59 124L63.9 121.9Z"/><path d="M88 131L90.1 135.9L95 138L90.1 140.1L88 145L85.9 140.1L81 138L85.9 135.9Z"/><path d="M44 133L46.1 137.9L51 140L46.1 142.1L44 147L41.9 142.1L37 140L41.9 137.9Z"/><rect x="64" y="150" width="5" height="5"/></g></g>
+  </svg>
+        <p id="subtitulo"></p>
+      </div>
+    </div>
+    <p id="tiempos" class="dato">Aún no hay tiempos. Háblale y los verás aquí.</p>
+
+    <div class="segmento" role="radiogroup" aria-label="Forma de hablar" id="modos">
+      <button role="radio" aria-checked="true" data-modo="manual">Mantener</button>
+      <button role="radio" aria-checked="false" data-modo="auto">Manos libres</button>
+      <button role="radio" aria-checked="false" data-modo="realtime">Interrumpible</button>
+    </div>
+    <p id="ayudaModo" class="nota"></p>
+    <button id="hablar" class="hablar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><span id="hablarTxt">Mantén y habla</span></button>
+    <form id="escribir"><input id="texto" type="text" placeholder="O escríbele" autocomplete="off" enterkeyhint="send" aria-label="Escríbele a Colita"><button class="boton" aria-label="Enviar">Enviar</button></form>
+    <ol id="charla" aria-label="Conversación"></ol>
+  </section>
+
+  <!-- CLAVES -->
+  <section id="v-claves" class="vista" aria-label="Claves y ajustes">
+    <h2>Claves</h2>
+    <p class="nota">Quedan guardadas en este teléfono. Con Groq y Mistral ya puedes probar todo; las demás suman respaldo.</p>
+    <form id="formClaves"></form>
+    <h2>Cupo gratis de hoy</h2>
+    <div id="cupo" class="dato nota">Aparece cuando pongas una clave.</div>
+    <h2>Colita y tú</h2>
+    <form id="formAjustes">
+      <label>Tu nombre<input name="nombre" maxlength="40"></label>
+      <label>Qué debe saber de ti<textarea name="sobre_ti" rows="3" maxlength="600" placeholder="Por ejemplo: a qué te dedicas y cómo prefieres que te explique"></textarea></label>
+      <label>Voz en el simulador<select id="vozSim"><option value="telefono">Voz del teléfono (gratis, sin internet)</option><option value="placa">Voz que tendrá la placa (Azure, Mistral o Gemini)</option></select></label>
+      <label>Voz de Azure<input name="voz.azure" list="l-azure"></label>
+      <label>Voz de Mistral<select name="voz.mistral"><option value="">Automática en español</option></select></label>
+      <label>Voz de Gemini<input name="voz.gemini" list="l-gemini"></label>
+      <label>Modelo de Mistral<input name="modelo.mistral" list="m-mistral"></label>
+      <label>Modelo de Groq<input name="modelo.groq" list="m-groq"></label>
+      <label>Modelo de Gemini<input name="modelo.gemini" list="m-gemini"></label>
+      <label>Responde primero con<select name="mente1"><option value="mistral">Mistral</option><option value="groq">Groq</option><option value="gemini">Gemini</option></select></label>
+      <label>Pausa para saber que terminaste <output id="silOut" class="dato"></output><input name="silencio_ms" type="range" min="400" max="1600" step="50"></label>
+      <label class="fila"><input name="saludo_al_despertar" type="checkbox"> Saluda cuando la llames por su nombre</label>
+      <label class="fila"><input id="vibrar" type="checkbox"> Vibrar al tocar</label>
+      <button class="boton lleno">Guardar ajustes</button>
+      <datalist id="l-azure"></datalist><datalist id="l-gemini"></datalist><datalist id="m-mistral"></datalist><datalist id="m-groq"></datalist><datalist id="m-gemini"></datalist>
+    </form>
+    <h2>Lo que recuerda</h2>
+    <ul id="recuerdos"></ul>
+    <div class="fila2"><button class="boton" id="olvCharla">Borrar la charla reciente</button><button class="boton peligro" id="olvTodo">Borrar toda la memoria</button></div>
+  </section>
+
+  <!-- PLACA -->
+  <section id="v-placa" class="vista" aria-label="Placa">
+    <h2>Conecta tu Waveshare</h2>
+    <p>Este mismo servidor atiende a la placa cuando te llegue. El teléfono y la placa deben estar en el mismo WiFi de 2.4 GHz.</p>
+    <ol class="pasos">
+      <li>En la red <b>Xiaozhi-XXXX</b> de la placa, abre Opciones avanzadas.</li>
+      <li>Pega esta dirección OTA:<button id="copiar" class="copiar dato">Conéctate a un WiFi para verla</button></li>
+      <li>Guarda y espera a que la placa muestre un código de 6 cifras.</li>
+      <li>Compáralo con el de abajo y autorízala.</li>
+    </ol>
+    <h2>Piden entrar</h2><ul id="pendientes" class="lista"></ul>
+    <h2>Autorizadas</h2><ul id="placas" class="lista"></ul>
+  </section>
+
+  <!-- REGISTRO -->
+  <section id="v-registro" class="vista" aria-label="Registro">
+    <h2>Registro del servidor</h2>
+    <p class="nota">Vive en memoria y se borra al apagar. Si algo falla, copia las últimas líneas y pásamelas.</p>
+    <button class="boton" id="copiarReg">Copiar registro</button>
+    <ol id="registro" class="dato"></ol>
+  </section>
+</main>
+
+<nav aria-label="Secciones">
+  <button data-ir="probar" aria-current="page"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>Probar</button>
+  <button data-ir="claves"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M14 9l2 2"/></svg>Claves</button>
+  <button data-ir="placa"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>Placa<i id="puntoPlaca" hidden></i></button>
+  <button data-ir="registro"><svg viewBox="0 0 24 24"><path d="M5 5h14M5 10h14M5 15h9M5 20h6"/></svg>Registro</button>
+</nav>
+<div id="apagada" hidden><div><h2>Colita está apagada</h2><p>Abre Termux y escribe:</p><p class="dato orden">colita</p><p class="nota">Esta pantalla se conecta sola cuando arranque.</p></div></div>
+<div id="brindis" role="status"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

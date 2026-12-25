@@ -1,0 +1,118 @@
+/* Gatita voxel, tomada de Colita Libre */
+#mascot{overflow:visible}
+.cat .act{transform-box:view-box;transform-origin:110px 192px;transition:transform .5s ease}
+.cat .sway{transform-box:view-box;transform-origin:110px 192px;animation:sway 4.4s ease-in-out infinite}
+.cat .body{transition:filter .5s}
+.cat .face{transform-box:view-box;transform-origin:108px 132px;transition:transform .35s}
+.cat .pawL,.cat .pawR{transform-box:fill-box;transform-origin:50% 0;transition:transform .3s}
+.cat .tail{transform-box:view-box;transform-origin:142px 182px;animation:wag 2.6s ease-in-out infinite}
+.cat .earL{transform-box:fill-box;transform-origin:50% 100%;animation:twitchL 7s ease-in-out infinite}
+.cat .earR{transform-box:fill-box;transform-origin:50% 100%;animation:twitchR 9s ease-in-out infinite 2s}
+.cat .whisk{transform-box:fill-box;transform-origin:center}
+.cat .eyes{transform-box:fill-box;transform-origin:center;animation:cblink 4.8s infinite}
+.cat .eyes rect{transform-box:fill-box;transform-origin:50% 100%;transition:transform .3s}
+.cat .mopen,.cat .tongue{transform-box:fill-box;transform-origin:50% 0;transform:scaleY(0);transition:transform .12s}
+.cat .shadow{transform-box:fill-box;transform-origin:center}
+.cat .spot{transition:opacity .4s}
+.cat .hap,.cat .big,.cat .wink,.cat .ko,.cat .zze,.cat .bsad,.cat .bfoc,.cat .tears,.cat .blush,.cat .burst,.cat .heart,.cat .qm,.cat .zzz,.cat .think,.cat .dizzy{opacity:0;transition:opacity .2s}
+.cat .tear,.cat .heart,.cat .qm,.cat .zzz text,.cat .think rect{transform-box:fill-box;transform-origin:50% 0}
+.cat .dizzy .spin{transform-box:fill-box;transform-origin:center;animation:spin 1.1s linear infinite}
+[data-theme=claro] .cat .shadow{opacity:.18}
+@keyframes sway{0%,100%{transform:rotate(0)}25%{transform:rotate(1.5deg)}75%{transform:rotate(-1.5deg)}}
+@keyframes wag{0%,100%{transform:rotate(0)}50%{transform:rotate(-9deg)}}
+@keyframes wagFast{0%,100%{transform:rotate(4deg)}50%{transform:rotate(-16deg)}}
+@keyframes twitchL{0%,90%,100%{transform:none}93%{transform:rotate(-14deg)}96%{transform:rotate(4deg)}}
+@keyframes twitchR{0%,90%,100%{transform:none}93%{transform:rotate(14deg)}96%{transform:rotate(-4deg)}}
+@keyframes cblink{0%,93%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes talk{from{transform:scaleY(.15)}to{transform:scaleY(1)}}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes dots{0%,100%{opacity:.2}50%{opacity:1}}
+@keyframes whisk{0%,100%{transform:none}50%{transform:scaleX(1.06) translateY(-1px)}}
+
+/* hablando: abre y cierra la boquita, mueve los bigotes y la cola */
+.cat.speaking .mopen,.cat.speaking .tongue{animation:talk .17s ease-in-out infinite alternate}
+.cat.speaking .whisk{animation:whisk .5s ease-in-out infinite}
+.cat.speaking .tail{animation:wag 1.2s ease-in-out infinite}
+/* escuchando (curiosa): ladea la cabeza, orejas atentas y signo de pregunta */
+.cat.listening .face{transform:rotate(-8deg)}
+.cat.listening .earL{animation:none;transform:rotate(-8deg) scaleY(1.08)}
+.cat.listening .earR{animation:none;transform:rotate(8deg) scaleY(1.08)}
+.cat.listening .qm{opacity:1;animation:float 1.2s ease-in-out infinite}
+/* pensando (enfocada): cejas fruncidas, cola quieta y puntitos */
+.cat.thinking .bfoc{opacity:1}
+.cat.thinking .face{transform:rotate(4deg)}
+.cat.thinking .tail{animation:wag 5s ease-in-out infinite}
+.cat.thinking .think{opacity:1}
+.cat.thinking .think rect{animation:dots 1.2s infinite}
+.cat.thinking .think rect:nth-child(2){animation-delay:.2s}
+.cat.thinking .think rect:nth-child(3){animation-delay:.4s}
+
+/* alegre (feliz): ojos ^^, cachetes, corazón, saltitos y la patita saluda */
+.cat.emo-alegre .eyes,.cat.emo-salto .eyes{opacity:0}
+.cat.emo-alegre .hap,.cat.emo-salto .hap,.cat.emo-alegre .blush,.cat.emo-salto .blush{opacity:1}
+.cat.emo-alegre .heart{opacity:1;animation:float 1s ease-in-out infinite}
+.cat.emo-alegre .act{animation:hop .75s ease-in-out 3}
+.cat.emo-alegre .pawR{animation:pawUp .3s ease-in-out 7 alternate}
+.cat.emo-alegre .tail{animation:wagFast .45s ease-in-out infinite}
+@keyframes pawUp{from{transform:rotate(-135deg)}to{transform:rotate(-165deg)}}
+@keyframes hop{0%,100%{transform:none}40%{transform:translateY(-10px) scale(.97,1.04)}70%{transform:translateY(0) scale(1.04,.96)}}
+/* salto (celebra): se agacha, salta dos veces con las patitas arriba y destellos */
+.cat.emo-salto .act{animation:jump 1.6s cubic-bezier(.3,.7,.4,1)}
+.cat.emo-salto .pawL{transform:rotate(155deg)}
+.cat.emo-salto .pawR{transform:rotate(-155deg)}
+.cat.emo-salto .burst{opacity:1;animation:dots .4s 4}
+.cat.emo-salto .tail{animation:wagFast .3s ease-in-out infinite}
+.cat.emo-salto .shadow{animation:shadowJ 1.6s cubic-bezier(.3,.7,.4,1)}
+@keyframes jump{0%{transform:none}10%{transform:translateY(4px) scale(1.1,.88)}30%{transform:translateY(-38px) scale(.94,1.08)}44%{transform:translateY(-42px) rotate(-5deg)}60%{transform:translateY(0) scale(1.12,.86)}70%{transform:translateY(-16px) scale(.97,1.04) rotate(4deg)}84%{transform:translateY(0) scale(1.05,.95)}100%{transform:none}}
+@keyframes shadowJ{0%,100%{transform:none}30%,44%{transform:scale(.55);opacity:.18}70%{transform:scale(.8)}}
+/* sorprendida: ojos grandes, boca abierta, orejas paradas, respingo y destellos */
+.cat.emo-asombro .eyes{opacity:0}
+.cat.emo-asombro .big,.cat.emo-asombro .burst{opacity:1}
+.cat.emo-asombro .mopen,.cat.emo-asombro .tongue{transform:scaleY(1)}
+.cat.emo-asombro .earL,.cat.emo-asombro .earR{animation:none;transform:scaleY(1.15)}
+.cat.emo-asombro .tail{animation:none;transform:rotate(-14deg)}
+.cat.emo-asombro .act{animation:pop .7s ease-out}
+@keyframes pop{0%{transform:none}25%{transform:translateY(-14px) scale(1.1)}55%{transform:translateY(0) scale(.96,1.04)}100%{transform:none}}
+/* triste: orejas caídas, ojitos bajos, cejas tristes, lágrimas azules y cola quieta */
+.cat.emo-triste .act{transform:translateY(8px) scale(.97)}
+.cat.emo-triste .eyes rect{transform:scaleY(.55)}
+.cat.emo-triste .bsad,.cat.emo-triste .tears{opacity:1}
+.cat.emo-triste .tear{animation:tearC 1.6s ease-in infinite}
+.cat.emo-triste .face{transform:translateY(3px) rotate(-3deg)}
+.cat.emo-triste .earL{animation:none;transform:rotate(-38deg) translateY(4px)}
+.cat.emo-triste .earR{animation:none;transform:rotate(38deg) translateY(4px)}
+.cat.emo-triste .whisk{transform:rotate(6deg) translateY(2px)}
+.cat.emo-triste .tail{animation:none;transform:rotate(14deg)}
+.cat.emo-triste .body{filter:saturate(.6) brightness(.92)}
+.cat.emo-triste .spot{opacity:.25}
+.cat.emo-triste .sway{animation-duration:8s}
+@keyframes tearC{0%{transform:scaleY(.2);opacity:1}70%{transform:scaleY(1.2);opacity:1}100%{transform:scaleY(1.2) translateY(8px);opacity:0}}
+/* caída: se tambalea, cae de lado con las patitas al aire, queda mareada y se levanta */
+.cat.emo-caida .act{animation:fall 2.9s ease-in-out}
+.cat.emo-caida .eyes{animation:eyesKO 2.9s linear}
+.cat.emo-caida .ko,.cat.emo-caida .dizzy{animation:showKO 2.9s linear}
+.cat.emo-caida .mopen,.cat.emo-caida .tongue{transform:scaleY(1)}
+.cat.emo-caida .pawL{animation:flail 2.9s ease-in-out}
+.cat.emo-caida .pawR{animation:flailR 2.9s ease-in-out}
+.cat.emo-caida .tail{animation:wagFast .25s ease-in-out infinite}
+.cat.emo-caida .shadow{animation:shadowF 2.9s ease-in-out}
+@keyframes fall{0%{transform:none}10%{transform:rotate(9deg)}20%{transform:rotate(-7deg)}34%{transform:translate(50px,-8px) rotate(-78deg) scale(.88)}39%{transform:translate(50px,-16px) rotate(-71deg) scale(.88)}44%,80%{transform:translate(50px,-8px) rotate(-78deg) scale(.88)}92%{transform:translateY(-12px) rotate(4deg)}100%{transform:none}}
+@keyframes flail{0%,100%{transform:none}15%,30%{transform:rotate(120deg)}22%{transform:rotate(70deg)}}
+@keyframes flailR{0%,100%{transform:none}15%,30%{transform:rotate(-120deg)}22%{transform:rotate(-70deg)}}
+@keyframes shadowF{0%,100%{transform:none}34%,80%{transform:translateX(-8px) scale(1.25,1.2)}}
+@keyframes eyesKO{0%,33%{opacity:1}34%,84%{opacity:0}85%,100%{opacity:1}}
+@keyframes showKO{0%,33%{opacity:0}34%,84%{opacity:1}85%,100%{opacity:0}}
+/* dormida: ojos cerrados, respira lento, cola quieta y zetas */
+.cat.sleep .eyes{opacity:0}
+.cat.sleep .zze,.cat.sleep .zzz{opacity:1}
+.cat.sleep .zzz text{animation:float 2s ease-in-out infinite}
+.cat.sleep .zzz text:nth-child(2){animation-delay:.3s}
+.cat.sleep .zzz text:nth-child(3){animation-delay:.6s}
+.cat.sleep .sway{animation:breathe 3.6s ease-in-out infinite}
+.cat.sleep .tail{animation:wag 9s ease-in-out infinite}
+.cat.sleep .face{transform:translateY(3px) rotate(-5deg)}
+@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.015,1.03)}}
+@media (prefers-reduced-motion:reduce){.cat *{animation:none!important}}
+/* en la pantalla chica las zetas van más abajo para no tapar la batería */
+.lcd .zzz{transform:translate(-12px,20px)}
