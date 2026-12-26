@@ -6,7 +6,7 @@ import { sinMarcas, textoDe, minutos, palabras } from './extractor.js';
 import * as Voz from './voz.js';
 import { PROVEEDORES, relatar } from './ia.js';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.0.1';
 const $ = s => document.querySelector(s), vista = $('#vista'), hoja = $('#hoja');
 const APK = window.AndroidCordel, TODOS = Object.keys(TEMAS);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -200,9 +200,9 @@ function creditos(it, rel) {
   return `<footer class="credito" id="final"><p>${t}${foto}</p><button class="bt" data-a="marcar">${S.leidos[it.id] ? 'Quitar de leídas' : 'Marcar como leída'}</button></footer>`;
 }
 async function relacionadas(it, yo) {
-  const clave = it.t.split(/[:.¿?]|, /).map(x => x.trim()).filter(x => x.length > 3)[0] || it.t;
-  $('#txt').innerHTML = `<div class="credito" style="padding-top:22px"><p>El Pensante no permite copiar sus artículos, por eso este se abre en su página. Debajo tienes el mismo tema completo para leer aquí.</p></div><div id="rel"><p class="cargando">Buscando “${esc(clave)}” en Wikipedia…</p></div><div class="sigue">${fila('Sigue en el cordel', D.parecidas(it, 8))}</div>`;
-  let l = []; try { l = await D.buscarWikipedia(clave, 4); } catch { /* sin conexión */ } if (L !== yo) return;
+  const clave = it.q || it.t.split(/[:.¿?]|, /).map(x => x.trim()).filter(x => x.length > 3)[0] || it.t, raiz = D.llano(clave).split(/[^a-zñ0-9]+/).filter(x => x.length > 4).map(x => x.slice(0, 6));
+  $('#txt').innerHTML = `<div class="credito" style="padding-top:22px"><p>El Pensante no permite copiar sus artículos, por eso este se abre en su página. Debajo busco artículos de Wikipedia sobre lo mismo, completos para leer aquí.</p></div><div id="rel"><p class="cargando">Buscando “${esc(clave)}” en Wikipedia…</p></div><div class="sigue">${fila('Sigue en el cordel', D.parecidas(it, 8))}</div>`;
+  let l = []; try { l = (await D.buscarWikipedia(clave, 8)).filter(x => raiz.some(r => D.llano(x.t).includes(r))).slice(0, 4); } catch { /* sin conexión */ } if (L !== yo) return;
   l.forEach(x => vistos.set(x.id, x));
   $('#rel').innerHTML = l.length ? `<div class="lista" style="max-width:1000px;margin:10px auto 0">${l.map(i => renglon(i)).join('')}</div>` : `<p class="cargando">${navigator.onLine ? 'Wikipedia no tiene un artículo sobre esto.' : 'Sin conexión no puedo buscarlo en Wikipedia.'}</p>`;
 }

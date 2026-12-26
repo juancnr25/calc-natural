@@ -80,7 +80,7 @@ async function texto(sitio, p) {
 let previo = await leer('catalogo.json', { items: [] });
 if (previo.version !== VERSION) previo = { items: [] };
 const mapa = new Map(previo.items.map(x => [x.id, x]));
-for (const [id, x] of mapa) if (x.f === 'w' && RUIDO_TITULO.test(x.t)) mapa.delete(id);
+for (const [id, x] of mapa) { if (x.f === 'w' && RUIDO_TITULO.test(x.t)) mapa.delete(id); else if (NOMBRES[x.t]) x.t = NOMBRES[x.t]; }
 const primera = previo.items.length < 50;
 await fs.mkdir(path.join(SALIDA, 'textos'), { recursive: true });
 
@@ -183,7 +183,7 @@ const temasCuento = a => ['Ricardo Palma', 'Clemente Palma', 'Abraham Valdelomar
    Su servidor responde 403 a la lectura automática y su aviso solo permite citar fragmentos.
    Por eso no se consulta: se cuelgan enlaces elegidos a mano, con descripción propia. */
 function pensante() {
-  for (const [r, t, d, k] of PENSANTE.elegidos) { const u = `${PENSANTE.base}/${r}/`, id = 'e' + hash(u); if (!mapa.has(id)) { mapa.set(id, { id, f: 'e', t, k, d, u, n: HOY }); informe.pensante.nuevos++; } }
+  for (const [r, t, d, k, q] of PENSANTE.elegidos) { const u = `${PENSANTE.base}/${r}/`, id = 'e' + hash(u), ant = mapa.get(id); mapa.set(id, { id, f: 'e', t, k, d, u, q, n: ant?.n || HOY }); if (!ant) informe.pensante.nuevos++; }
 }
 
 console.time('total');

@@ -1,5 +1,5 @@
 /* Cordel. Sube la versión en cada publicación junto con VERSION en app.js. */
-const CACHE = 'cordel-v1.0.0', IMGS = 'cordel-imgs';
+const CACHE = 'cordel-v1.0.1', IMGS = 'cordel-imgs';
 const ASSETS = ['./', './index.html', './estilo.css', './app.js', './almacen.js', './datos.js', './extractor.js', './grabados.js', './voz.js', './ia.js', './manifest.webmanifest',
   './fonts/grenze-gotisch.woff2', './fonts/grenze-t.woff2', './fonts/literata.woff2', './fonts/literata-italic.woff2', './fonts/inter.woff2', './fonts/jetbrains-mono.woff2',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png', './datos/catalogo.json'];
