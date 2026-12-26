@@ -226,6 +226,12 @@ await wikipedia().catch(e => informe.wikipedia.errores.push('general: ' + e.stac
 await wikisource().catch(e => informe.wikisource.errores.push('general: ' + e.stack));
 await pensante().catch(e => informe.pensante.errores.push('general: ' + e.stack));
 
+// ¿las fotos responden y se pueden guardar sin conexión?
+for (const [n, re] of [['miniatura', /thumb\.wikimedia/], ['original', /upload\.wikimedia/]]) {
+  const x = [...mapa.values()].find(i => re.test(i.i || '')); if (!x) continue;
+  for (const u of [x.i, x.i.replace(/\/\d+px-([^/]+)$/, '/330px-$1')]) try { const r = await fetch(u, { headers: { 'user-agent': AGENTE, origin: 'https://juancnr25.github.io' } }); (informe.fotos ||= []).push(`${n}: HTTP ${r.status}, CORS ${r.headers.get('access-control-allow-origin')}, ${r.headers.get('content-type')}, ${u}`); } catch (e) { (informe.fotos ||= []).push(`${n}: ${e.message}`); }
+}
+
 // el orden dentro del catálogo alterna temas para que cualquier recorte salga variado
 const items = [...mapa.values()].sort((a, b) => (b.n > a.n) - (b.n < a.n) || (b.v || 0) - (a.v || 0));
 if (items.length < 50) { console.error(JSON.stringify(informe, null, 1)); throw new Error('El catálogo salió casi vacío: no se publica.'); }

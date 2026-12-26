@@ -38,6 +38,7 @@ const largo = (t, n = 24) => t.length > n ? ' class="largo"' : '';
 const lam = (it, w) => `<div class="lam">${it.i ? `<img src="${esc(D.miniatura(it.i, w))}" data-id="${it.id}" crossorigin="anonymous" loading="lazy" decoding="async" alt="">` : grabado(it)}</div>`;
 document.addEventListener('error', async e => { // sin señal: foto guardada en la mochila o, si no hay, el grabado del tema
   const g = e.target; if (g.tagName !== 'IMG') return;
+  if (g.hasAttribute('crossorigin') && navigator.onLine) { const u = g.src; g.removeAttribute('crossorigin'); g.src = ''; g.src = u; return; } // servidor sin CORS: se muestra igual, sin guardarla
   if (g.closest('figure')) { g.closest('figure').remove(); return; }
   if (!g.dataset.id) return; const it = D.item(g.dataset.id), u = !g.dataset.local && await D.imagenLocal(g.dataset.id);
   if (u) { g.dataset.local = 1; g.removeAttribute('crossorigin'); g.src = u; } else if (it && g.parentElement) g.parentElement.innerHTML = grabado(it);
