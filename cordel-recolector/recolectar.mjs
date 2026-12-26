@@ -6,14 +6,14 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { parseHTML } from 'linkedom';
-import { extraer, palabras, minutos, resumen, recortar, limpiar, FOTO, VERSION_EXTRACTOR } from '../cordel/extractor.js';
+import { extraer, palabras, minutos, resumen, FOTO, VERSION_EXTRACTOR } from '../cordel/extractor.js';
 import { TEMAS, CUENTOS, PENSANTE, NOMBRES } from './fuentes.mjs';
 
 const SALIDA = path.resolve(process.env.SALIDA || './salida');
 const POR_CATEGORIA = +process.env.POR_CATEGORIA || 10;   // en la primera pasada
 const NUEVOS_POR_DIA = +process.env.NUEVOS_POR_DIA || 14; // en cada pasada diaria
 const VERSION = 3; // al subirla, el catálogo se rehace desde cero
-const TOPE = 2400, TOPE_PENSANTE = 900, FRAGMENTO = 170;
+const TOPE = 2400;
 const AGENTE = 'CordelLector/1.0 (https://github.com/juancnr25/calc-natural; lector personal)';
 const HOY = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10); // fecha de Lima
 
@@ -21,7 +21,7 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
 const hash = s => createHash('sha1').update(s).digest('hex').slice(0, 10);
 const leer = async (f, d) => { try { return JSON.parse(await fs.readFile(path.join(SALIDA, f), 'utf8')); } catch { return d; } };
 const escribir = (f, x) => fs.writeFile(path.join(SALIDA, f), JSON.stringify(x));
-const informe = { fecha: HOY, wikipedia: { nuevos: 0, hallados: [], faltan: [], cortos: [], errores: [] }, wikisource: { nuevos: 0, faltan: [], cortos: [], errores: [] }, pensante: { nuevos: 0, paginas: 0, errores: [] } };
+const informe = { fecha: HOY, wikipedia: { nuevos: 0, hallados: [], faltan: [], cortos: [], errores: [] }, wikisource: { nuevos: 0, faltan: [], cortos: [], errores: [] }, pensante: { nuevos: 0 } };
 
 async function bajar(url, { intentos = 3, tipo = 'json' } = {}) {
   let ultimo;
@@ -75,8 +75,8 @@ async function texto(sitio, p) {
   return extraer(document.querySelector('.mw-parser-output') || document.body);
 }
 
-let previo = await leer('catalogo.json', { items: [], cursor: {} });
-if (previo.version !== VERSION) previo = { items: [], cursor: {} };
+let previo = await leer('catalogo.json', { items: [] });
+if (previo.version !== VERSION) previo = { items: [] };
 const mapa = new Map(previo.items.map(x => [x.id, x]));
 const primera = previo.items.length < 50;
 await fs.mkdir(path.join(SALIDA, 'textos'), { recursive: true });
@@ -169,62 +169,17 @@ async function wikisource() {
 }
 const temasCuento = a => ['Ricardo Palma', 'Clemente Palma', 'Abraham Valdelomar'].includes(a) ? ['cuentos', 'peru'] : ['cuentos'];
 
-/* ---------- El Pensante: título, fragmento y enlace ---------- */
-async function reglas() {
-  const t = await bajar(PENSANTE.base + '/robots.txt', { tipo: 'texto' });
-  const no = []; let mio = false;
-  for (const l of t.split('\n')) {
-    const m = l.replace(/#.*/, '').match(/^\s*([\w-]+)\s*:\s*(.*?)\s*$/); if (!m) continue;
-    if (/user-agent/i.test(m[1])) mio = m[2] === '*'; else if (mio && /^disallow$/i.test(m[1]) && m[2]) no.push(new RegExp('^' + m[2].replace(/[.+^${}()|[\]\\?]/g, '\\$&').replace(/\*/g, '.*')));
-  }
-  return ruta => !no.some(r => r.test(ruta));
-}
-const FANTASMAL = /fantasm|espectr|embrujad|encantad|aparicion|poltergeist|esp[ií]ritus?\b|demonio|exorcis|ouija|maldit|maldici|ánimas|sobrenatural/i;
-
-function tarjetas(html) {
-  const { document } = parseHTML(html), vistos = new Map();
-  for (const a of document.querySelectorAll('h1 a, h2 a, h3 a, h4 a, article a[rel="bookmark"], .entry-title a')) {
-    let u; try { u = new URL(a.getAttribute('href'), PENSANTE.base); } catch { continue; }
-    if (u.hostname.replace(/^www\./, '') !== 'elpensante.com' || !/^\/[a-z0-9-]{6,}\/?$/i.test(u.pathname) || /^\/(category|tag|page|author|aviso-legal|contacto|politica)/.test(u.pathname)) continue;
-    const t = limpiar(a.textContent || a.getAttribute('title') || ''); if (t.length < 8 || vistos.has(u.pathname)) continue;
-    let caja = a.closest('article, .post, .hentry, li') || a.parentElement?.parentElement, frag = '';
-    const ps = caja ? [...caja.querySelectorAll('.entry-summary, .entry-content, .excerpt, .post-excerpt, p')].map(x => limpiar(x.textContent)).filter(x => x.length > 40 && x !== t) : [];
-    if (ps.length) frag = recortar(ps[0].replace(/^Introducción:?\s*/i, '').replace(/\s*(\[…\]|\[\.\.\.\]|Leer más.*|Seguir leyendo.*)$/i, ''), FRAGMENTO);
-    vistos.set(u.pathname, { u: PENSANTE.base + u.pathname.replace(/\/?$/, '/'), t, d: frag });
-  }
-  return [...vistos.values()];
-}
-
-async function pensante() {
+/* ---------- El Pensante ----------
+   Su servidor responde 403 a la lectura automática y su aviso solo permite citar fragmentos.
+   Por eso no se consulta: se cuelgan enlaces elegidos a mano, con descripción propia. */
+function pensante() {
   for (const [r, t, d, k] of PENSANTE.elegidos) { const u = `${PENSANTE.base}/${r}/`, id = 'e' + hash(u); if (!mapa.has(id)) { mapa.set(id, { id, f: 'e', t, k, d, u, n: HOY }); informe.pensante.nuevos++; } }
-  let puede; try { puede = await reglas(); } catch (e) { informe.pensante.errores.push('robots.txt: ' + e.message + '. No se consulta el sitio.'); return; }
-  previo.cursor ||= {};
-  for (const [sec, tema] of Object.entries(PENSANTE.secciones)) {
-    const cur = previo.cursor[sec] || 1;
-    const paginas = cur === 1 ? [1, 2, 3, 4] : [1, cur + 1];
-    for (const n of paginas) {
-      const ruta = `/category/${sec}/` + (n > 1 ? `page/${n}/` : '');
-      if (!puede(ruta)) { informe.pensante.errores.push(ruta + ' no permitido por robots.txt'); break; }
-      try {
-        const html = await bajar(PENSANTE.base + ruta, { tipo: 'texto', intentos: 2 }), ts = tarjetas(html); informe.pensante.paginas++;
-        if (!ts.length) { informe.pensante.errores.push(`${ruta}: sin titulares (${html.length} caracteres)`); break; }
-        for (const x of ts) {
-          const id = 'e' + hash(x.u), ant = mapa.get(id), k = FANTASMAL.test(x.t) ? ['fantasmas', tema] : [tema];
-          if (ant) { for (const t of k) if (!ant.k.includes(t)) ant.k.push(t); continue; }
-          if ([...mapa.values()].filter(i => i.f === 'e').length >= TOPE_PENSANTE) continue;
-          mapa.set(id, { id, f: 'e', t: x.t, k, d: x.d, u: x.u, n: HOY }); informe.pensante.nuevos++;
-        }
-        if (n > 1) previo.cursor[sec] = Math.max(previo.cursor[sec] || 1, n);
-      } catch (e) { informe.pensante.errores.push(`${ruta}: ${e.message}`); if (e.status === 403) return; break; }
-      await espera(3500); // una página cada 3,5 s para no cargar el sitio
-    }
-  }
 }
 
 console.time('total');
 await wikipedia().catch(e => informe.wikipedia.errores.push('general: ' + e.stack));
 await wikisource().catch(e => informe.wikisource.errores.push('general: ' + e.stack));
-await pensante().catch(e => informe.pensante.errores.push('general: ' + e.stack));
+pensante();
 
 // ¿las fotos responden y se pueden guardar sin conexión?
 for (const [n, re] of [['miniatura', /thumb\.wikimedia/], ['original', /upload\.wikimedia/]]) {
@@ -235,7 +190,7 @@ for (const [n, re] of [['miniatura', /thumb\.wikimedia/], ['original', /upload\.
 // el orden dentro del catálogo alterna temas para que cualquier recorte salga variado
 const items = [...mapa.values()].sort((a, b) => (b.n > a.n) - (b.n < a.n) || (b.v || 0) - (a.v || 0));
 if (items.length < 50) { console.error(JSON.stringify(informe, null, 1)); throw new Error('El catálogo salió casi vacío: no se publica.'); }
-await escribir('catalogo.json', { version: VERSION, generado: new Date().toISOString(), cursor: previo.cursor, items });
+await escribir('catalogo.json', { version: VERSION, generado: new Date().toISOString(), items });
 await fs.writeFile(path.join(SALIDA, 'informe.json'), JSON.stringify({ ...informe, total: items.length, porFuente: Object.fromEntries(['w', 's', 'e'].map(f => [f, items.filter(i => i.f === f).length])) }, null, 1));
 // textos que ya no están en el catálogo
 for (const f of await fs.readdir(path.join(SALIDA, 'textos'))) if (!mapa.has(f.replace('.json', ''))) await fs.unlink(path.join(SALIDA, 'textos', f));

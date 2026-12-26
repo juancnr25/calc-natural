@@ -107,7 +107,7 @@ const chip = (g, v, t, p) => `<button class="chip" data-a="filtro" data-g="${g}"
 const SECCIONES = [['misterio-hechos-insolitos', 'Misterio y hechos insólitos'], ['ufologia-y-extraterrestres', 'Ufología y extraterrestres'], ['personas-sorprendentes', 'Personas sorprendentes'], ['animales-sorprendentes', 'Animales sorprendentes'], ['curiosidades', 'Curiosidades'], ['mitos-y-leyendas', 'Mitos y leyendas'], ['civilizaciones', 'Civilizaciones'], ['lugares-y-tradiciones', 'Lugares y tradiciones'], ['biografia', 'Biografías'], ['astronomia', 'Astronomía']];
 function resultados() {
   const l = filtradas(), q = F.q.trim();
-  return `${F.fu === 'e' ? `<div class="bloq" style="margin-bottom:18px"><p>Abre una sección de El Pensante. Si un tema te engancha, comparte la página con Cordel o búscalo aquí para leerlo completo sin salir.</p><div class="chips varias" style="padding:0">${SECCIONES.map(([r, t]) => `<a class="chip en-web" href="https://elpensante.com/category/${r}/" target="_blank" rel="noopener">${t}</a>`).join('')}</div></div>` : ''}${l.length ? `<div class="lista">${l.slice(0, F.n).map(i => renglon(i)).join('')}</div>${l.length > F.n ? `<div class="vacio"><button class="bt" data-a="mas">Mostrar más</button></div>` : ''}` : `<p class="vacio">${q ? `Nada con “${esc(q)}” en tu cordel.` : 'Ninguna lectura cumple esos filtros. Quita alguno.'}</p>`}
+  return `${F.fu === 'e' ? `<div class="bloq" style="margin-bottom:18px"><p>Abre una sección de El Pensante. Si un tema te engancha, búscalo aquí para leerlo completo. En Android también puedes compartir la página con Cordel.</p><div class="chips varias" style="padding:0">${SECCIONES.map(([r, t]) => `<a class="chip en-web" href="https://elpensante.com/category/${r}/" target="_blank" rel="noopener">${t}</a>`).join('')}</div></div>` : ''}${l.length ? `<div class="lista">${l.slice(0, F.n).map(i => renglon(i)).join('')}</div>${l.length > F.n ? `<div class="vacio"><button class="bt" data-a="mas">Mostrar más</button></div>` : ''}` : `<p class="vacio">${q ? `Nada con “${esc(q)}” en tu cordel.` : 'Ninguna lectura cumple esos filtros. Quita alguno.'}</p>`}
   ${q.length > 2 ? `<h2 class="sub">En toda Wikipedia</h2>${F.web ? (F.web.length ? `<div class="lista">${F.web.filter(i => !l.slice(0, F.n).includes(i)).map(i => renglon(i)).join('')}</div>` : '<p class="vacio">Wikipedia tampoco tiene resultados.</p>') : `<div class="vacio">${F.buscando ? 'Buscando…' : navigator.onLine ? '<button class="bt" data-a="web">Buscar en Wikipedia</button>' : 'Necesitas conexión para buscar fuera de tu cordel.'}</div>`}` : ''}`;
 }
 function verExplorar() {
@@ -156,15 +156,17 @@ function verTu() {
 /* ================= lector ================= */
 let L = null; // lectura abierta: { it, b, modo, desde, activo, tic }
 const LUCES = { negro: ['Negro', '#000', '#e6dfd0'], candil: ['Candil', '#3a220d', '#f1d3a2'], papel: ['Papel', '#e9dfc7', '#221b12'], dia: ['Día', '#fff', '#17150f'] };
-function cuerpo(b) {
+const archivoDe = u => { try { return decodeURIComponent(u.split('File:')[1] || '').replace(/ /g, '_'); } catch { return ''; } };
+function cuerpo(b, portada) {
+  const cap = b.findIndex((x, i) => i < 5 && x[0] === 'p' && x[1].length > 140 && /^[\u0002\u0004]*[A-ZÁÉÍÓÚÑ]/.test(x[1])); // letra capital en el primer párrafo de verdad, no en la dedicatoria
   return b.map((x, i) => { const a = `data-b="${i}"`;
     switch (x[0]) {
-      case 'p': return `<p ${a}>${conMarcas(x[1])}</p>`;
+      case 'p': return `<p ${a}${i === cap ? ' class="cap"' : ''}>${conMarcas(x[1])}</p>`;
       case 'h': return `<h${x[1]} ${a}>${esc(x[2])}</h${x[1]}>`;
       case 'l': { const t = x[2] ? 'ol' : 'ul'; return `<${t} ${a}>${x[1].map(y => `<li>${conMarcas(y)}</li>`).join('')}</${t}>`; }
       case 'q': return `<blockquote ${a}>${conMarcas(x[1])}</blockquote>`;
       case 'v': return `<div class="verso" ${a}>${conMarcas(x[1])}</div>`;
-      case 'i': return `<figure ${a}><a href="${esc(x[5] || x[1])}" target="_blank" rel="noopener"><img src="${esc(x[1])}" width="${+x[2]}" height="${+x[3]}" crossorigin="anonymous" loading="lazy" decoding="async" alt="${esc(sinMarcas(x[4]))}"></a>${x[4] ? `<figcaption>${conMarcas(x[4])}</figcaption>` : ''}</figure>`;
+      case 'i': return portada && archivoDe(x[5] || '') === portada ? '' : `<figure ${a}><a href="${esc(x[5] || x[1])}" target="_blank" rel="noopener"><img src="${esc(x[1])}" width="${+x[2]}" height="${+x[3]}" crossorigin="anonymous" loading="lazy" decoding="async" alt="${esc(sinMarcas(x[4]))}"></a>${x[4] ? `<figcaption>${conMarcas(x[4])}</figcaption>` : ''}</figure>`;
     } return ''; }).join('');
 }
 const clasesCuerpo = () => `cuerpo${S.aj.letra === 'inter' ? ' inter' : ''}${S.aj.justif ? ' justif' : ''}${S.aj.ancho === 'columna' ? ' columna' : ''}`;
@@ -186,7 +188,7 @@ async function abrirLectura(id, modo) {
     const b = mio ? rel.b : await D.texto(it); if (L !== yo) return; yo.b = b; D.recordar(it);
     if (!mio && !D.items.includes(it)) $('#mins').textContent = plural(D.ajustarMinutos(it, b), 'minuto', 'minutos');
     const hs = b.map((x, i) => [x, i]).filter(([x]) => x[0] === 'h' && x[1] === 2);
-    $('#txt').innerHTML = `${hs.length > 2 ? `<details class="indice"><summary>Partes de esta lectura (${hs.length})</summary>${hs.map(([x, i]) => `<button data-a="ir" data-i="${i}">${esc(x[2])}</button>`).join('')}</details>` : ''}<div class="${clasesCuerpo()}" id="cuerpo" style="${estiloCuerpo()}">${cuerpo(b)}</div>${creditos(it, mio ? rel : null)}<div class="sigue">${fila('Sigue en el cordel', D.parecidas(it, 8))}</div>`;
+    $('#txt').innerHTML = `${hs.length > 2 ? `<details class="indice"><summary>Partes de esta lectura (${hs.length})</summary>${hs.map(([x, i]) => `<button data-a="ir" data-i="${i}">${esc(x[2])}</button>`).join('')}</details>` : ''}<div class="${clasesCuerpo()}" id="cuerpo" style="${estiloCuerpo()}">${cuerpo(b, it.if)}</div>${creditos(it, mio ? rel : null)}<div class="sigue">${fila('Sigue en el cordel', D.parecidas(it, 8))}</div>`;
     const p = S.prog[id]; if (!mio && p?.b > 1 && p.p < .97) { document.querySelector(`[data-b="${p.b}"]`)?.scrollIntoView(); aviso('Retomas donde te quedaste', 'Ir al inicio', () => scrollTo(0, 0)); }
     medir();
   } catch (e) { if (L === yo) $('#txt').innerHTML = `<div class="cargando"><p>${esc(e.message)}</p><p style="margin-top:14px"><button class="bt" data-a="reintentar">Reintentar</button></p></div>`; }

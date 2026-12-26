@@ -84,11 +84,9 @@ export const CUENTOS = {
   ]
 };
 
-/* El Pensante autoriza fragmentos pequeños con cita: aquí se guarda título, fragmento y enlace, nunca el artículo. */
+/* El Pensante: solo enlaces. Su aviso no permite copiar los artículos. */
 export const PENSANTE = {
   base: 'https://elpensante.com',
-  secciones: { 'misterio-hechos-insolitos': 'misterios', 'ufologia-y-extraterrestres': 'ovnis', 'personas-sorprendentes': 'personajes', 'animales-sorprendentes': 'animales', 'curiosidades': 'curiosidades',
-    'mitos-y-leyendas': 'leyendas', 'civilizaciones': 'civilizaciones', 'historia': 'civilizaciones', 'astronomia': 'ciencia', 'lugares-y-tradiciones': 'curiosidades', 'biografia': 'personajes' },
   // enlaces puestos a mano, con descripción propia: [ruta, título, descripción, temas]
   elegidos: [
     ['john-mytton-el-aristocrata-britanico-que-convirtio-sus-excentricidades-en-un-espectaculo', 'John Mytton: el aristócrata británico que convirtió sus excentricidades en un espectáculo', 'Heredó una fortuna y la gastó en apuestas, bromas y desafíos absurdos.', ['personajes']],
