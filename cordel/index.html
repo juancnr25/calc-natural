@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://upload.wikimedia.org https://thumb.wikimedia.org; font-src 'self'; connect-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Cordel</title>
+<meta name="description" content="Misterios, fantasmas, leyendas y curiosidades para leer cada noche, con o sin conexión.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cordel">
+<meta name="format-detection" content="telephone=no">
+<link rel="preload" href="fonts/grenze-gotisch.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<a class="saltar" href="#vista">Ir al contenido</a>
+<nav class="barra" id="barra" aria-label="Secciones"></nav>
+<main id="vista" tabindex="-1"></main>
+<div id="reproductor" hidden></div>
+<dialog id="hoja"></dialog>
+<div id="aviso" role="status" aria-live="polite"></div>
+<noscript><p style="padding:24px">Cordel necesita JavaScript para mostrar las lecturas.</p></noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

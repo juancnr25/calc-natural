@@ -1,0 +1,8 @@
+{
+  "name": "cordel-recolector",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "recolectar": "node recolectar.mjs" },
+  "dependencies": { "linkedom": "^0.18.12" }
+}

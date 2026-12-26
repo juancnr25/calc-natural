@@ -18,6 +18,18 @@ Este repositorio también aloja el **Cuadernillo de apuntes** (actividades, cale
 - **Avisos con hora:** en el APK los programa `Reminders.java`; en la PWA los envía la función `recordatorios` de Supabase, que corre cada 5 minutos.
 - **Datos:** `localStorage` guarda el estado y IndexedDB guarda fotos, audio y una copia del estado para rescate. La sincronización conserva la última edición de cada registro.
 
+## Cordel
+
+Lecturas de misterio, fantasmas, leyendas y curiosidades, con lector propio, mochila sin conexión, voz y registro de lectura.
+
+- **PWA:** carpeta `cordel/`. Se abre en `https://juancnr25.github.io/calc-natural/cordel/` e instala desde Chrome o Safari.
+- **APK:** carpeta `cordel-android/`. El workflow `Compilar APK Cordel` publica cada versión en **Releases** (`cordel-v1.N`).
+- **Lecturas:** el workflow `Recolectar lecturas de Cordel` corre a las 04:17 de Lima y publica `catalogo.json` y `textos/` en la rama `cordel-datos`. La app lee esa rama, así que las lecturas nuevas llegan sin volver a publicar.
+- **Fuentes:** `cordel-recolector/fuentes.mjs`. Agrega títulos de Wikipedia, categorías o cuentos de Wikisource y sube el cambio. De El Pensante solo se guardan enlaces: su aviso no permite copiar los artículos.
+- **Extractor:** `cordel/extractor.js` limpia los textos en la app y en el recolector. Si cambias su resultado, sube `VERSION_EXTRACTOR`.
+- Para publicar una versión nueva, sube `CACHE` en `cordel/sw.js` y `VERSION` en `cordel/app.js` al mismo número.
+- Las claves de IA se escriben dentro de la app y se quedan en el equipo. No subas claves: este repositorio es público.
+
 ## Colita Robot
 
 La carpeta `colita-robot/` guarda el servidor de voz de Colita para la placa Waveshare ESP32-S3 y un simulador para probarla en el celular. Se instala en Termux con:
