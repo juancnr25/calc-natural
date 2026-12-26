@@ -4,7 +4,7 @@
 
    Bloques:  ['p', texto]  ['h', nivel, texto]  ['l', [textos], ordenada]  ['q', texto]  ['v', verso]  ['i', src, ancho, alto, pie, ficha]
    Dentro del texto, \u0002…\u0003 marca cursiva y \u0004…\u0005 negrita. */
-export const VERSION_EXTRACTOR = 6;
+export const VERSION_EXTRACTOR = 7;
 
 const FUERA = ['style', 'script', 'link', 'meta', 'table', 'audio', 'video', 'noscript', 'input', 'button',
   'sup.reference', '.reference', '.references', '.mw-references-wrap', '.reflist', '.listaref', '.mw-editsection', '.mw-cite-backlink',
@@ -119,8 +119,9 @@ export function extraer(raiz, { maxImagenes = 8 } = {}) {
   };
   ver(raiz); soltar();
   // un título antes de cualquier texto repite el nombre de la obra
-  while (out.length > 1 && (out[0][0] === 'h' || (out[0][0] === 'p' && gritado(out[0][1]) && sinMarcas(out[0][1]).length < 90))) out.shift();
-  if (out[0]?.[0] === 'p') out[0][1] = out[0][1].replace(/^([A-ZÑ])\1(?=[a-záéíóú])/, '$1');
+  let k; const primero = () => k = out.findIndex(b => b[0] !== 'i');
+  while (primero() >= 0 && out.length > k + 1 && (out[k][0] === 'h' || (out[k][0] === 'p' && gritado(out[k][1]) && sinMarcas(out[k][1]).length < 90))) out.splice(k, 1);
+  if (out[k]?.[0] === 'p') out[k][1] = out[k][1].replace(/^([A-ZÑ])\1(?=[a-záéíóú])/, '$1');
   // títulos que quedaron sin contenido debajo
   return out.filter((b, i) => b[0] === 'p' ? !/^\[fórmula\]\W*$/.test(b[1]) : b[0] !== 'h' || (out[i + 1] && !(out[i + 1][0] === 'h' && out[i + 1][1] <= b[1])));
 }

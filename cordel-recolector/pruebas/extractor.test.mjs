@@ -24,3 +24,7 @@ test('Wikisource: prosa envuelta, versos y encabezado', () => {
   assert.equal(b[2][1], 'Uno\ndos'); assert.equal(sinMarcas(b[4][1]), 'Texto suelto al final.');
   assert.ok(palabras(b) > 10);
 });
+test('quita el título repetido aunque antes venga una lámina, y repone la capital dibujada', () => {
+  const b = de(`<figure><a href="/wiki/Archivo:A.jpg"><img src="https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/A.jpg/250px-A.jpg?utm_source=x" width="250" height="200"></a></figure><p><b>EL MONTE DE LAS ÁNIMAS</b></p><p><span style="float:left"><img alt="L" src="//upload.wikimedia.org/x.png"></span>a noche de difuntos me despertó no sé a qué hora el doble de las campanas.</p>`);
+  assert.deepEqual(b.map(x => x[0]), ['i', 'p']); assert.ok(b[1][1].startsWith('La noche')); assert.equal(b[0][1], 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/A.jpg/250px-A.jpg');
+});
