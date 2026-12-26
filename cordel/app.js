@@ -9,7 +9,7 @@ import * as Nube from './sync.js';
 import * as Aviso from './aviso.js';
 import { tramos, textoFrase, pintarFrases } from './frases.js';
 
-export const VERSION = '1.1.2';
+export const VERSION = '1.1.3';
 const $ = s => document.querySelector(s), vista = $('#vista'), hoja = $('#hoja');
 const APK = window.AndroidCordel, TODOS = Object.keys(TEMAS);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -161,6 +161,7 @@ function bloqueNube() {
 function bloqueRelatos() {
   const r = D.relatos; if (!r) return '';
   const u = 'https://github.com/juancnr25/calc-natural/settings/secrets/actions/new';
+  if (/límite/.test(r.error || '')) return '<p>Relatos de la madrugada: activos. Anoche Groq llegó a su límite gratuito; se escribirán en la próxima pasada.</p>';
   return r.clave && !r.error ? '<p>Relatos de la madrugada: activos, tres por noche.</p>' : `<p>Relatos de la madrugada: ${r.error ? esc(r.error) : 'falta tu clave en GitHub'}. <a href="${u}" target="_blank" rel="noopener">Agrega el secreto</a> con el nombre GROQ_API_KEY y cada noche se escribirán tres.</p>`;
 }
 function verTu() {

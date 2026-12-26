@@ -69,7 +69,7 @@ async function pedir(clave, mensajes, { esfuerzo = 'low', salida = 3000, tempera
   for (const model of MODELOS) for (let i = 0; i < 3; i++) {
     const r = await fetch(URL_GROQ, { method: 'POST', headers: { authorization: 'Bearer ' + clave, 'content-type': 'application/json' }, body: JSON.stringify({ model, messages: mensajes, temperature, max_completion_tokens: salida, ...(/gpt-oss/.test(model) ? { reasoning_effort: esfuerzo } : {}) }), signal: AbortSignal.timeout(120000) });
     if (r.ok) { const c = (await r.json()).choices?.[0]; if (c?.finish_reason === 'length') throw Object.assign(new Error('respuesta cortada'), { cortada: true }); return { model, s: c?.message?.content || '' }; }
-    const m = (await r.json().catch(() => null))?.error?.message || ''; ultimo = new Error(`Groq respondió ${r.status}. ${m}`.slice(0, 220));
+    const m = (await r.json().catch(() => null))?.error?.message || ''; ultimo = new Error(`Groq respondió ${r.status}. ${m.replace(/ in organization `[^`]*`/, '').replace(/\b(org|gsk|user)_\w+/g, '…')}`.slice(0, 260)); // el informe es público: sin identificadores de la cuenta
     if (r.status === 401 || r.status === 403) { ultimo.fatal = 'Groq rechazó la clave guardada en GitHub'; throw ultimo; }
     if (r.status === 429 || r.status >= 500) { const s = +r.headers.get('retry-after') || 30; if (s > 420) { ultimo.fatal = 'Groq llegó a su límite gratuito de hoy'; throw ultimo; } await espera((s + 2) * 1000 * (PAUSA ? 1 : 0)); continue; }
     break; // modelo retirado u otro rechazo: se prueba el siguiente

@@ -41,7 +41,7 @@ test('detecta nombres propios que no están en la fuente', async () => {
 });
 test('clave rechazada, límite del día y clave ausente', async () => {
   await conGroq(() => [401, 'bad key'], async (m, pide) => { const { inf } = await correr(m, cat()); assert.match(inf.error, /rechazó la clave/); assert.equal(pide.length, 1); });
-  await conGroq(() => [429, 'TPD', { 'retry-after': '4000' }], async m => { assert.match((await correr(m, cat())).inf.error, /límite/); });
+  await conGroq(() => [429, 'Rate limit in organization `org_01abc` on tokens per day', { 'retry-after': '4000' }], async m => { const { inf } = await correr(m, cat()); assert.match(inf.error, /límite/); assert.doesNotMatch(inf.detalle, /org_/); });
   await conGroq((n, j) => j.model === 'openai/gpt-oss-120b' ? [404, 'model not found'] : [200, bueno], async m => { const mapa = cat(); await correr(m, mapa, 1); assert.equal(mapa.get('h1').mo, 'openai/gpt-oss-20b'); });
   const m = await import('../relatos.mjs?sin'); assert.equal((await correr(m, cat())).inf.clave, false);
 });
