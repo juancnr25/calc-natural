@@ -4,7 +4,7 @@
 
    Bloques:  ['p', texto]  ['h', nivel, texto]  ['l', [textos], ordenada]  ['q', texto]  ['v', verso]  ['i', src, ancho, alto, pie, ficha]
    Dentro del texto, \u0002…\u0003 marca cursiva y \u0004…\u0005 negrita. */
-export const VERSION_EXTRACTOR = 5;
+export const VERSION_EXTRACTOR = 6;
 
 const FUERA = ['style', 'script', 'link', 'meta', 'table', 'audio', 'video', 'noscript', 'input', 'button',
   'sup.reference', '.reference', '.references', '.mw-references-wrap', '.reflist', '.listaref', '.mw-editsection', '.mw-cite-backlink',
@@ -18,6 +18,9 @@ const CIERRE = /^(referencias?|v[eé]ase tambi[eé]n|enlaces externos|bibliograf
 const SUPER = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '-': '⁻', '−': '⁻', '+': '⁺' };
 const SUB = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉' };
 const mapa = (t, m) => [...t].every(c => m[c]) ? [...t].map(c => m[c]).join('') : t;
+
+/** Originales en upload., miniaturas en thumb. (Wikimedia las separó en 2026). */
+export const FOTO = /^https:\/\/(upload|thumb)\.wikimedia\.org\//;
 
 const es = (n, sel) => n.matches ? n.matches(sel) : false;
 const oculto = n => /display:\s*none/i.test(n.getAttribute?.('style') || '');
@@ -55,14 +58,14 @@ export function limpiar(t, verso) {
     .replace(/https?:\/\/[^\s)]+/g, '').replace(/\{\{\{\d+\}\}\}/g, '');
   s = verso ? s.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n') : s.replace(/\s+/g, ' ');
   return s.replace(/\(\s*[;,:]*\s*\)/g, '').replace(/\(\s*[;,]\s*/g, '(').replace(/ +([,.;:!?)\]»])/g, '$1').replace(/([(¿¡«]) +/g, '$1')
-    .replace(/ {2,}/g, ' ').replace(/\u0002\s*\u0003|\u0004\s*\u0005/g, '').trim();
+        .replace(/([a-záéíóúñ]{3}[.!?])(?=[A-ZÁÉÍÓÚÑ¿¡][a-záéíóúñ]*\s)/g, '$1 ').replace(/ {2,}/g, ' ').replace(/\u0002\s*\u0003|\u0004\s*\u0005/g, '').trim();
 }
 
 function figura(n) {
   const img = n.querySelector('img'); if (!img) return null;
   let src = (img.getAttribute('src') || '').split('?')[0];
   if (src.startsWith('//')) src = 'https:' + src;
-  if (!/^https:\/\/upload\.wikimedia\.org\//.test(src)) return null;
+  if (!FOTO.test(src)) return null;
   const w = +img.getAttribute('width') || 0, h = +img.getAttribute('height') || 0;
   if (w < 100 || h < 70) return null;
   const pie = n.querySelector('figcaption, .thumbcaption');

@@ -6,13 +6,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { parseHTML } from 'linkedom';
-import { extraer, palabras, minutos, resumen, recortar, limpiar, VERSION_EXTRACTOR } from '../cordel/extractor.js';
+import { extraer, palabras, minutos, resumen, recortar, limpiar, FOTO, VERSION_EXTRACTOR } from '../cordel/extractor.js';
 import { TEMAS, CUENTOS, PENSANTE, NOMBRES } from './fuentes.mjs';
 
 const SALIDA = path.resolve(process.env.SALIDA || './salida');
 const POR_CATEGORIA = +process.env.POR_CATEGORIA || 10;   // en la primera pasada
 const NUEVOS_POR_DIA = +process.env.NUEVOS_POR_DIA || 14; // en cada pasada diaria
-const VERSION = 2; // al subirla, el catálogo se rehace desde cero
+const VERSION = 3; // al subirla, el catálogo se rehace desde cero
 const TOPE = 2400, TOPE_PENSANTE = 900, FRAGMENTO = 170;
 const AGENTE = 'CordelLector/1.0 (https://github.com/juancnr25/calc-natural; lector personal)';
 const HOY = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10); // fecha de Lima
@@ -45,7 +45,7 @@ async function api(sitio, p) {
 }
 
 /* ---------- Wikipedia y Wikisource ---------- */
-const RUIDO_TITULO = /^(Anexo|Portal|Plantilla|Categoría):|\((película|serie|telenovela|miniserie|álbum|canción|sencillo|banda|grupo|novela|videojuego|libro|manga|anime|episodio|programa|desambiguación|músic|cantante|futbolista|actor|actriz|cómic|personaje|cuento|franquicia|luchador)[^)]*\)|suicid|violaci|masacre|aokigahara|aborto|abuso ritual|adrenocromo|jenkem|niños de la guerra|primera intervención|^blondi$|yavin|hurtado|menstruaci|problema del mal/i;
+const RUIDO_TITULO = /^(Anexo|Portal|Plantilla|Categoría):|\((película|serie|telenovela|miniserie|álbum|canción|sencillo|banda|grupo|novela|videojuego|libro|manga|anime|episodio|programa|desambiguación|músic|cantante|futbolista|actor|actriz|cómic|personaje|cuento|franquicia|luchador)[^)]*\)|suicid|violaci|masacre|aokigahara|aborto|abuso ritual|adrenocromo|jenkem|niños de la guerra|primera intervención|^blondi$|yavin|hurtado|menstruaci|problema del mal|american horror|snuff|frank cuesta|restauracionismo|apostas[ií]a|strigiformes|tecolote|^animación$|planificación inversa/i;
 const RUIDO_DESC = /\b(película|serie de televisión|telenovela|videojuego|álbum|canción|sencillo|episodio|novela|historieta|banda|programa de televisión|página de desambiguación|libro|manga|anime|personaje de|luchador|futbolista|actriz|actor)\b/i;
 
 async function fichas(sitio, titulos) {
@@ -94,7 +94,7 @@ async function agregar(sitio, f, p, temas, autor, minPalabras) {
     const img = (p.thumbnail?.source || '').split('?')[0];
     const it = { id, f, t: nombre(sitio, p.title), k: ant?.k || [...temas], d: resumen(b), u: `https://es.${sitio}.org/wiki/${encodeURIComponent(p.title.replace(/ /g, '_'))}`, m: minutos(n), v: vistas(p), n: ant?.n || HOY, rev: p.lastrevid, x: VERSION_EXTRACTOR };
     if (autor) it.a = autor;
-    if (/^https:\/\/upload\.wikimedia\.org\//.test(img) && !/\.svg/i.test(img)) { it.i = img; it.if = p.pageimage; it.iw = p.thumbnail.width; it.ih = p.thumbnail.height; }
+    if (FOTO.test(img) && !/\.svg/i.test(img)) { it.i = img; it.if = p.pageimage; it.iw = p.thumbnail.width; it.ih = p.thumbnail.height; }
     mapa.set(id, it);
     await escribir(`textos/${id}.json`, { id, t: it.t, a: it.a, u: it.u, f, b });
     if (!ant) rep.nuevos++;
