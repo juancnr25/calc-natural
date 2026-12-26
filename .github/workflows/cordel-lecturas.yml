@@ -1,0 +1,53 @@
+name: Recolectar lecturas de Cordel
+
+# Cada madrugada (04:17 de Lima) busca lecturas nuevas y las publica en la rama cordel-datos.
+# La app lee esa rama directamente: no hace falta volver a publicar la PWA.
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  push:
+    branches: [main, cordel]
+    paths:
+      - 'cordel-recolector/**'
+      - 'cordel/extractor.js'
+      - '.github/workflows/cordel-lecturas.yml'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: write
+
+concurrency:
+  group: cordel-lecturas
+  cancel-in-progress: true
+
+jobs:
+  recolectar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Traer las lecturas ya guardadas
+        run: git clone --depth 1 --branch cordel-datos "https://github.com/${{ github.repository }}.git" /tmp/salida || mkdir -p /tmp/salida
+      - name: Buscar lecturas nuevas
+        working-directory: cordel-recolector
+        env:
+          SALIDA: /tmp/salida
+        run: |
+          npm install --no-audit --no-fund
+          node recolectar.mjs
+      - name: Publicar en la rama cordel-datos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd /tmp/salida && rm -rf .git && git init -q -b cordel-datos
+          git config user.name "Cordel" && git config user.email "actions@github.com"
+          git add -A && git commit -q -m "Lecturas del $(TZ=America/Lima date +%F)"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" cordel-datos
+      - name: Evitar que GitHub desactive este horario por inactividad
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/cordel-lecturas.yml/enable" || true
