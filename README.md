@@ -26,6 +26,11 @@ Lecturas de misterio, fantasmas, leyendas y curiosidades, con lector propio, moc
 - **APK:** carpeta `cordel-android/`. El workflow `Compilar APK Cordel` publica cada versión en **Releases** (`cordel-v1.N`).
 - **Lecturas:** el workflow `Recolectar lecturas de Cordel` corre a las 04:17 de Lima y publica `catalogo.json` y `textos/` en la rama `cordel-datos`. La app lee esa rama, así que las lecturas nuevas llegan sin volver a publicar.
 - **Fuentes:** `cordel-recolector/fuentes.mjs`. Agrega títulos de Wikipedia, categorías o cuentos de Wikisource y sube el cambio. De El Pensante solo se guardan enlaces: su aviso no permite copiar los artículos.
+- **Mitos de la selva:** cada archivo de `cordel-recolector/selva/` es una lectura. Para agregar tu versión, copia un `.md`, cambia título, temas, resumen, fuentes y texto (`autor: Tu nombre` te da el crédito) y súbelo. En unos minutos aparece en la app.
+- **Relatos de la madrugada:** con el secreto `GROQ_API_KEY` en GitHub (Settings, Secrets and variables, Actions), el recolector reescribe tres artículos cada noche (`relatos.mjs`). Antes de publicar compara cifras y nombres con la fuente; si algo no aparece, pide otra versión o descarta el relato. El detalle queda en `informe.json` de la rama `cordel-datos`. Sin el secreto, este paso se salta. La variable `GROQ_MODELO` cambia el modelo.
+- **Sincronización:** `cordel/sync.js` cifra el estado con una clave que solo conocen tus equipos (PBKDF2 y AES-GCM) y lo guarda en la tabla `cordel_sync` de Supabase. `cordel/fusion.js` junta los cambios de dos equipos sin perder nada.
+- **Aviso de la noche:** en el APK lo programa Android (`Aviso.java`) y suena sin internet. En la PWA llega por push desde la función `cordel-aviso` de Supabase, que un cron revisa cada 5 minutos.
+- **Pruebas del recolector:** `cd cordel-recolector && npm install && npm test`.
 - **Extractor:** `cordel/extractor.js` limpia los textos en la app y en el recolector. Si cambias su resultado, sube `VERSION_EXTRACTOR`.
 - Para publicar una versión nueva, sube `CACHE` en `cordel/sw.js` y `VERSION` en `cordel/app.js` al mismo número.
 - Las claves de IA se escriben dentro de la app y se quedan en el equipo. No subas claves: este repositorio es público.

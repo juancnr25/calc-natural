@@ -168,6 +168,26 @@ a.chip{display:inline-flex;align-items:center;color:var(--hueso)}
 #reproductor svg{width:24px;height:24px}
 #reproductor .es{flex:1}
 
+/* ---- frases ---- */
+.cuerpo mark{background:color-mix(in srgb,var(--llama) 36%,transparent);color:inherit;cursor:pointer;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.cuerpo mark.nota{border-bottom:2px dotted currentColor}
+.lector[data-luz=papel] .cuerpo mark,.lector[data-luz=dia] .cuerpo mark{background:#ffd27a}
+#elegir{position:fixed;z-index:29;left:0;right:0;bottom:0;background:var(--hueso);color:#15110c;display:flex;padding:4px calc(var(--sar) + 6px) calc(var(--sab) + 4px) calc(var(--sal) + 6px);-webkit-user-select:none;user-select:none}
+#elegir[hidden]{display:none}
+#reproductor:not([hidden])+#elegir{bottom:calc(var(--sab) + 62px);padding-bottom:4px}
+#elegir button{flex:1;min-height:52px;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:15px}
+#elegir svg{width:21px;height:21px;flex:none}
+.frases{padding:0 calc(var(--m) + var(--sar)) 0 calc(var(--m) + var(--sal));max-width:860px}
+.fr{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:start;border-bottom:1px solid var(--linea);padding:18px 0}
+.fr .ci{text-align:left;min-width:0}
+.fr q{display:block;quotes:none;font:400 18px/1.5 var(--lit);white-space:pre-line}
+.fr .no{display:block;margin-top:10px;color:var(--papel);font-size:15px;line-height:1.45;white-space:pre-line}
+.fr small{display:block;margin-top:10px;color:var(--humo);font-size:13px}
+.fr .x{width:44px;height:44px;display:grid;place-items:center;color:var(--humo)}
+.fr .x svg{width:21px;height:21px}
+.fq{font:400 18px/1.5 var(--lit);white-space:pre-line;max-height:34dvh;overflow:auto}
+.clv{font:500 17px/1.4 var(--mono);color:var(--hueso)!important;overflow-wrap:anywhere}
+
 /* ---- hojas ---- */
 dialog{position:fixed;inset:auto 0 0 0;width:100%;max-width:560px;margin:0 auto;background:var(--brasa);color:var(--hueso);border:0;border-top:4px solid var(--llama);padding:20px calc(20px + var(--sar)) calc(var(--sab) + 22px) calc(20px + var(--sal));max-height:86dvh;overflow-y:auto;overscroll-behavior:contain}
 dialog::backdrop{background:rgba(0,0,0,.66)}
@@ -192,8 +212,12 @@ dialog p{color:var(--humo);margin-bottom:14px}
 .int[aria-checked=true]::after{transform:translateX(24px);background:#1b1002}
 .campo{display:block;margin:12px 0}
 .campo span{display:block;font-size:14px;color:var(--humo);margin-bottom:6px}
-.campo input,.campo select{width:100%;min-height:48px;padding:10px 12px;background:#000;border:2px solid var(--linea);border-radius:0;font-size:16px;-webkit-appearance:none;appearance:none}
-.campo input:focus,.campo select:focus{outline:0;border-color:var(--llama)}
+.campo textarea,.campo input,.campo select{width:100%;min-height:48px;padding:10px 12px;background:#000;border:2px solid var(--linea);border-radius:0;font-size:16px;-webkit-appearance:none;appearance:none}
+.campo textarea:focus,.campo input:focus,.campo select:focus{outline:0;border-color:var(--llama)}
+.campo textarea{display:block;font:400 17px/1.45 var(--lit);resize:vertical}
+.hora{min-height:44px;padding:6px 10px;background:#000;color:var(--hueso);border:2px solid var(--linea);border-radius:0;font:500 18px var(--mono);color-scheme:dark}
+.mal{color:var(--llama);font-weight:600}
+.bt:disabled,.int:disabled{opacity:.55}
 .campo .sec{-webkit-text-security:disc}
 
 /* ---- Tú y Mochila ---- */

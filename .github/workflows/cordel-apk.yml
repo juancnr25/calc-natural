@@ -30,6 +30,7 @@ jobs:
           if git clone --depth 1 --branch cordel-datos "https://github.com/${{ github.repository }}.git" /tmp/datos; then
             cp -r /tmp/datos/catalogo.json /tmp/datos/textos app/src/main/assets/datos/
           fi
+          node ../cordel-recolector/coleccion.mjs app/src/main/assets/datos
           ls -la app/src/main/assets app/src/main/assets/datos && ls app/src/main/assets/datos/textos | wc -l
 
       - name: Instalar Java 17

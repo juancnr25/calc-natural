@@ -36,7 +36,7 @@ import java.util.Locale;
 /** Cordel: contenedor nativo que carga la PWA incluida en el APK. */
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
-    private static final int REQ_FILE = 41;
+    private static final int REQ_FILE = 41, REQ_AVISO = 42;
 
     private WebView web;
     private ValueCallback<Uri[]> fileCb;
@@ -104,6 +104,8 @@ public class MainActivity extends Activity {
     /** Un enlace o texto compartido desde otra app abre la búsqueda con ese tema. */
     private String inicio(Intent i) {
         String base = "https://" + HOST + "/assets/index.html";
+        String l = lectura(i);
+        if (!l.isEmpty()) return base + "#/l/" + l;
         if (i == null || !Intent.ACTION_SEND.equals(i.getAction()) || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return base;
         String t = i.getStringExtra(Intent.EXTRA_SUBJECT);
         if (t == null || t.isEmpty()) t = i.getStringExtra(Intent.EXTRA_TEXT);
@@ -111,11 +113,26 @@ public class MainActivity extends Activity {
         return base + "?st=" + Uri.encode(t.length() > 300 ? t.substring(0, 300) : t);
     }
 
+    /** Lectura elegida desde el aviso de la noche. */
+    private static String lectura(Intent i) {
+        if (i == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return "";
+        String l = i.getStringExtra(Aviso.LECTURA);
+        return l != null && l.matches("[a-z0-9-]{2,60}") ? l : "";
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] p, int[] r) {
+        super.onRequestPermissionsResult(req, p, r);
+        if (req == REQ_AVISO) web.evaluateJavascript("window.__avisoPermiso&&window.__avisoPermiso(" + Aviso.permitido(this) + ")", null);
+    }
+
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         setIntent(i);
-        if (Intent.ACTION_SEND.equals(i.getAction())) web.loadUrl(inicio(i));
+        String l = lectura(i);
+        if (!l.isEmpty()) web.evaluateJavascript("location.hash='#/l/" + l + "'", null);
+        else if (Intent.ACTION_SEND.equals(i.getAction())) web.loadUrl(inicio(i));
     }
 
     /** Las páginas externas se abren en una pestaña de Chrome dentro de la app, con su publicidad y diseño originales. */
@@ -206,6 +223,25 @@ public class MainActivity extends Activity {
             Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, texto);
             runOnUiThread(() -> startActivity(Intent.createChooser(i, "Compartir lectura")));
         }
+
+        /** Pide permiso para notificar (Android 13 o superior). La respuesta llega a __avisoPermiso. */
+        @JavascriptInterface
+        public void permisoAviso() {
+            if (Aviso.permitido(MainActivity.this)) return;
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_AVISO);
+                else web.evaluateJavascript("window.__avisoPermiso&&window.__avisoPermiso(false)", null);
+            });
+        }
+
+        @JavascriptInterface
+        public void avisar(int minuto, String agenda) { Aviso.activar(getApplicationContext(), minuto, agenda); }
+
+        @JavascriptInterface
+        public void noAvisar() { Aviso.quitar(getApplicationContext()); }
+
+        @JavascriptInterface
+        public boolean probarAviso() { return Aviso.mostrar(getApplicationContext(), true); }
 
         @JavascriptInterface
         public String version() {

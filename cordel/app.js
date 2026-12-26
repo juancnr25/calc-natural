@@ -1,12 +1,15 @@
 /* Cordel: lecturas de misterio, fantasmas y curiosidades. Interfaz y navegación. */
 import { TEMAS, temaDe, grabado, azar, semilla } from './grabados.js';
-import { S, AJUSTES, guardar, db, dia, haceDias, hoy, cumple, racha, respaldo, restaurar } from './almacen.js';
+import { S, AJUSTES, guardar, db, dia, haceDias, hoy, cumple, racha, delDia, borrar, alCambiar, respaldo, restaurar } from './almacen.js';
 import * as D from './datos.js';
 import { sinMarcas, textoDe, minutos, palabras } from './extractor.js';
 import * as Voz from './voz.js';
 import { PROVEEDORES, relatar } from './ia.js';
+import * as Nube from './sync.js';
+import * as Aviso from './aviso.js';
+import { tramos, textoFrase, pintarFrases } from './frases.js';
 
-export const VERSION = '1.0.1';
+export const VERSION = '1.1.0';
 const $ = s => document.querySelector(s), vista = $('#vista'), hoja = $('#hoja');
 const APK = window.AndroidCordel, TODOS = Object.keys(TEMAS);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -22,7 +25,9 @@ const I = {
   atras: ic('<path d="M15 5l-7 7 7 7"/>'), guardar: ic('<path d="M6 3h12v18l-6-5-6 5z"/>'), guardado: ic('<path d="M6 3h12v18l-6-5-6 5z" fill="currentColor"/>'),
   letra: ic('<path d="M3 19 8.500 5 14 19M5 14h7"/><path d="M21 19v-7"/><circle cx="18" cy="15.500" r="3.200"/>'), voz: ic('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.500 8.500a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12"/>'),
   pausa: ic('<path d="M8 5v14M16 5v14" stroke-width="4"/>'), sigue: ic('<path d="M7 4l13 8-13 8z" fill="currentColor"/>'), antes: ic('<path d="M18 5l-9 7 9 7zM6 5v14"/>'), luego: ic('<path d="M6 5l9 7-9 7zM18 5v14"/>'),
-  cerrar: ic('<path d="M5 5l14 14M19 5 5 19"/>'), compartir: ic('<path d="M12 15V3M8 7l4-4 4 4M5 12v9h14v-9"/>'), relato: ic('<path d="M4 20c6 0 13-4 16-16C9 5 5 11 5 17"/><path d="M4 20 14 10"/>'), fuera: ic('<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>'), otra: ic('<path d="M20 11a8 8 0 0 0-14.500-3.500L3 10M3 4v6h6M4 13a8 8 0 0 0 14.500 3.500L21 14M21 20v-6h-6"/>')
+  cerrar: ic('<path d="M5 5l14 14M19 5 5 19"/>'), compartir: ic('<path d="M12 15V3M8 7l4-4 4 4M5 12v9h14v-9"/>'), relato: ic('<path d="M4 20c6 0 13-4 16-16C9 5 5 11 5 17"/><path d="M4 20 14 10"/>'), fuera: ic('<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>'),
+  frase: ic('<path d="M4 20h16M7 15l8-11 4 3-8 11-5 1z"/>'), nota: ic('<path d="M4 4h16v12H11l-5 4v-4H4z"/><path d="M8 8.500h8M8 12h5"/>'),
+  otra: ic('<path d="M20 11a8 8 0 0 0-14.500-3.500L3 10M3 4v6h6M4 13a8 8 0 0 0 14.500 3.500L21 14M21 20v-6h-6"/>')
 };
 const vibrar = (ms = 8) => { if (S.aj.vibrar && navigator.vibrate) try { navigator.vibrate(ms); } catch { /* sin motor */ } };
 let relojAviso;
@@ -45,7 +50,7 @@ document.addEventListener('error', async e => { // sin señal: foto guardada en 
 }, true);
 
 const tiempo = it => it.f === 'e' ? 'En su web' : `${it.m || 1} min`;
-const origen = it => it.f === 's' ? (it.a ? it.a.split(' ').slice(-1)[0].replace('Bazán', 'Pardo Bazán') : 'Cuento') : D.FUENTES[it.f];
+const origen = it => it.f === 's' ? (it.a ? it.a.split(' ').slice(-1)[0].replace('Bazán', 'Pardo Bazán') : 'Cuento') : { a: 'Cordel', h: 'Relato' }[it.f] || D.FUENTES[it.f];
 function pliego(it) {
   const p = S.prog[it.id]?.p || 0, l = S.leidos[it.id];
   return `<a class="pliego${l ? ' leida' : ''}" href="#/l/${it.id}" style="--papel:${papel(it)};--g:${((semilla(it.id) % 30) / 10 - 1.5).toFixed(1)}">${lam(it, 330)}<h3${largo(it.t, 26)}>${esc(it.t)}</h3>${it.t.length > 26 || !it.d ? '' : `<p>${esc(it.d)}</p>`}<span class="pie"><span>${l ? 'Leída' : tiempo(it)}</span><span>${esc(origen(it))}</span></span>${!l && p > .02 ? `<span class="av" style="width:${Math.round(p * 100)}%"></span>` : ''}</a>`;
@@ -66,7 +71,7 @@ document.addEventListener('scroll', e => {
 function quipu(n, ancho, alto, toca) {
   const paso = ancho / n; let s = '';
   for (let i = 0; i < n; i++) {
-    const k = haceDias(n - 1 - i), d = S.dias[k], x = paso * (i + .5), ok = cumple(d), min = Math.round((d?.s || 0) / 60), nudos = Math.min(7, d ? Math.max(d.n || min >= 1 ? 1 : 0, Math.ceil((d.s || 0) / 300)) : 0);
+    const k = haceDias(n - 1 - i), d = delDia(k), x = paso * (i + .5), ok = cumple(d), min = Math.round((d?.s || 0) / 60), nudos = Math.min(7, d ? Math.max(d.n || min >= 1 ? 1 : 0, Math.ceil((d.s || 0) / 300)) : 0);
     const L = alto * (.62 + azar(k)() * .3), col = ok ? 'var(--llama)' : nudos ? '#d8c9a5' : '#574c38';
     s += `<g class="c"${toca ? ` data-dia="${k}"` : ''}><rect x="${x - paso / 2}" y="0" width="${paso}" height="${alto}" fill="transparent"/><path d="M${x} 4Q${x + (i % 2 ? 1.5 : -1.5)} ${L / 2} ${x} ${L}" stroke="${col}" stroke-width="${Math.min(2.6, paso * .22)}" fill="none" stroke-linecap="round"/>${Array.from({ length: nudos }, (_, j) => `<ellipse cx="${x}" cy="${12 + j * Math.min(11, (L - 14) / 7)}" rx="${Math.min(4.4, paso * .36)}" ry="${Math.min(3.4, paso * .3)}" fill="${col}"/>`).join('')}</g>`;
   }
@@ -86,11 +91,12 @@ function verHoy() {
   const frase = h >= 18 || h < 5 ? 'Para esta noche' : h < 12 ? 'Para esta mañana' : 'Para esta tarde';
   const it = D.lecturaDelDia(temas, sal), r = racha(), g = D.gusto();
   const curso = Object.entries(S.prog).filter(([id, p]) => p.p > .03 && p.p < .97 && !S.leidos[id] && D.item(id)).sort((a, b) => b[1].t - a[1].t).slice(0, 10).map(([id]) => D.item(id));
-  const primero = D.items.reduce((a, i) => i.n < a ? i.n : a, '9'), nuevas = D.items.filter(i => i.n > primero && i.n >= haceDias(3));
+  const primero = D.items.reduce((a, i) => i.n < a ? i.n : a, '9'), nuevas = D.items.filter(i => i.n > primero && i.n >= haceDias(3) && i.f !== 'h' && i.f !== 'a'), noches = D.items.filter(i => i.f === 'h' && !S.leidos[i.id]).sort((a, b) => a.n < b.n ? 1 : a.n > b.n ? -1 : 0);
   const orden = [...temas].sort((a, b) => (g[b] || 0) - (g[a] || 0));
   return `<header class="tope"><span class="logo">Cordel</span><a class="semana" href="#/tu" aria-label="Tu quipu de lectura">${r ? plural(r, 'día seguido', 'días seguidos') : 'Tu semana'}<svg viewBox="0 0 86 36" aria-hidden="true">${quipu(7, 86, 36)}</svg></a></header>
   ${it ? `<h1 class="t">${frase}</h1><article class="gran" style="--papel:${papel(it)}">${lam(it, 960)}<div class="cu"><h2${largo(it.t)}>${esc(it.t)}</h2><p class="de">${esc(it.a || TEMAS[temaDe(it)].n)}, ${plural(it.m, 'minuto', 'minutos')}</p><p>${esc(it.d)}</p><div class="bots"><a class="bt lleno" href="#/l/${it.id}">Leer ahora</a><button class="bt" data-a="otra">${I.otra}Otra</button></div></div></article>` : sinLecturas()}
   ${fila('Sigue donde te quedaste', curso)}
+  ${fila('Relatos de la madrugada', noches.slice(0, 14), noches.length > 14 ? '<a href="#/relatos">Ver todos</a>' : '')}
   ${fila('Recién colgadas', D.mezclar(nuevas, sal, 16))}
   ${orden.map(t => { const l = D.items.filter(i => i.k.includes(t)); return fila(TEMAS[t].n, D.mezclar(l, sal + t), `<a href="#/t/${t}">Ver las ${num(l.length)}</a>`); }).join('')}`;
 }
@@ -99,7 +105,7 @@ const F = { q: '', tema: '', dur: '', fu: '', n: 40, web: null, buscando: false 
 function filtradas() {
   let l = F.q.trim().length > 1 ? D.buscar(F.q) : D.mezclar(D.items, dia(), 5000);
   if (F.tema) l = l.filter(i => i.k.includes(F.tema));
-  if (F.fu) l = l.filter(i => F.fu === 'c' ? i.f !== 'e' : i.f === F.fu);
+  if (F.fu) l = l.filter(i => F.fu === 'c' ? i.f !== 'e' : F.fu === 'a' ? i.f === 'a' || i.f === 'h' : i.f === F.fu);
   if (F.dur) l = l.filter(i => i.f !== 'e' && (F.dur === 'c' ? i.m <= 5 : F.dur === 'm' ? i.m > 5 && i.m <= 15 : i.m > 15));
   return l;
 }
@@ -113,28 +119,53 @@ function resultados() {
 function verExplorar() {
   return `<h1 class="t">Explorar</h1><label class="busca">${I.explorar}<input id="q" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="Llorona, ovnis, Rasputín…" value="${esc(F.q)}" aria-label="Buscar lecturas">${F.q ? `<button data-a="borrarq" aria-label="Borrar búsqueda">${I.cerrar}</button>` : ''}</label>
   <div class="chips" role="group" aria-label="Tema">${chip('tema', '', 'Todos')}${TODOS.map(t => chip('tema', t, TEMAS[t].c, TEMAS[t].papel)).join('')}</div>
-  <div class="chips" role="group" aria-label="Duración y fuente">${chip('dur', 'c', 'Hasta 5 min')}${chip('dur', 'm', '6 a 15 min')}${chip('dur', 'l', 'Más de 15 min')}${chip('fu', 'c', 'Completas aquí')}${chip('fu', 'e', 'El Pensante')}</div><div id="res">${resultados()}</div>`;
+  <div class="chips" role="group" aria-label="Duración y fuente">${chip('dur', 'c', 'Hasta 5 min')}${chip('dur', 'm', '6 a 15 min')}${chip('dur', 'l', 'Más de 15 min')}${chip('fu', 'a', 'Relatos')}${chip('fu', 'c', 'Completas aquí')}${chip('fu', 'e', 'El Pensante')}</div><div id="res">${resultados()}</div>`;
 }
 
 let M = { p: 'mochila', n: 25, ocupada: null };
 function verMochila() {
   const ids = Object.keys(S.mochila.ids), tot = ids.reduce((a, i) => a + S.mochila.ids[i], 0), quedan = ids.filter(i => !S.leidos[i]).length;
-  const seg = [['mochila', 'Sin conexión'], ['guardadas', 'Guardadas'], ['leidas', 'Leídas']].map(([v, t]) => `<button data-a="pest" data-v="${v}" aria-pressed="${M.p === v}">${t}</button>`).join('');
+  const seg = [['mochila', 'Sin conexión'], ['guardadas', 'Guardadas'], ['leidas', 'Leídas'], ['frases', 'Frases']].map(([v, t]) => `<button data-a="pest" data-v="${v}" aria-pressed="${M.p === v}">${t}</button>`).join('');
   const lista = (l, x) => `<div class="lista">${l.map(i => renglon(i, x?.(i))).join('')}</div>`;
   let c;
   if (M.p === 'mochila') c = `<div class="bloq"><p>${ids.length ? `Llevas ${plural(ids.length, 'lectura', 'lecturas')} con su foto (${peso(tot)}). Te ${quedan === 1 ? 'queda 1' : 'quedan ' + quedan} por leer.` : 'Llena la mochila con wifi y lee completo donde no haya señal.'}${D.incluidas.size ? ` Esta app ya trae ${num(D.incluidas.size)} textos completos adentro: la mochila les suma la foto y las lecturas nuevas.` : ''}</p>
     ${M.ocupada ? `<div class="prog"><i style="width:${M.ocupada.h / M.ocupada.n * 100}%"></i></div><p>Guardando ${M.ocupada.h} de ${M.ocupada.n}</p><button class="bt" data-a="parar">Detener</button>` : `<div class="fil"><div class="seg" role="group" aria-label="Cuántas lecturas">${[10, 25, 50, 100].map(n => `<button data-a="cuantas" data-v="${n}" aria-pressed="${M.n === n}">${n}</button>`).join('')}</div><button class="bt lleno" data-a="llenar">${ids.length ? 'Agregar' : 'Llenar mochila'}</button></div>`}
     <div class="op" style="margin-top:12px"><span>Reponer sola<small>Al abrir con conexión, cambia las leídas por nuevas</small></span><button class="int" role="switch" aria-checked="${S.mochila.auto}" data-a="auto" aria-label="Reponer la mochila sola"></button></div></div>
     ${ids.length ? lista(ids.map(D.item).filter(Boolean).sort((a, b) => !!S.leidos[a.id] - !!S.leidos[b.id]), i => `<button class="x" data-a="sacar" data-id="${i.id}" aria-label="Sacar ${esc(i.t)}">${I.cerrar}</button>`) : ''}${ids.length > 4 ? '<div class="vacio"><button class="bt" data-a="vaciar">Vaciar mochila</button></div>' : ''}`;
+  else if (M.p === 'frases') c = verFrases();
   else { const o = M.p === 'guardadas' ? S.guardados : S.leidos, l = Object.entries(o).sort((a, b) => b[1] - a[1]).map(([i]) => D.item(i)).filter(Boolean); c = l.length ? lista(l.slice(0, 200)) : `<p class="vacio">${M.p === 'guardadas' ? 'Toca la cinta dentro de una lectura para guardarla aquí.' : 'Lo que termines de leer quedará en esta lista.'}</p>`; }
   return `<h1 class="t">Mochila</h1><div class="chips"><div class="seg" role="group" aria-label="Lista">${seg}</div></div>${c}`;
 }
 
+function verFrases() {
+  const l = Object.entries(S.frases).sort((a, b) => b[1].t - a[1].t);
+  if (!l.length) return '<p class="vacio">Mantén el dedo sobre un párrafo, elige la frase y toca Guardar. Aparecerá aquí con su lectura.</p>';
+  return `<div class="frases">${l.slice(0, 300).map(([id, f]) => `<div class="fr" style="--papel:${papel(D.item(f.l) || { k: [] })}"><button class="ci" data-a="verfrase" data-id="${id}"><q>${esc(textoFrase(f))}</q>${f.n ? `<span class="no">${esc(f.n)}</span>` : ''}<small>${esc(f.tt || D.item(f.l)?.t || 'Lectura retirada')}</small></button><button class="x" data-a="editarfrase" data-id="${id}" aria-label="Nota y opciones">${I.nota}</button></div>`).join('')}</div>${l.length > 1 ? '<div class="vacio"><button class="bt" data-a="compartirfrases">Compartir todas</button></div>' : ''}`;
+}
+
 const interruptor = (k, t, s) => `<div class="op"><span>${t}${s ? `<small>${s}</small>` : ''}</span><button class="int" role="switch" aria-checked="${!!S.aj[k]}" data-a="int" data-k="${k}" aria-label="${t}"></button></div>`;
-let instalar;
+let instalar, mandando = false;
+function bloqueAviso() {
+  const a = S.aj.aviso;
+  return `<section class="bloq"><h2>Aviso de la noche</h2><p>A la hora que elijas te llega el título de la lectura del día. Tócalo y se abre.</p>
+  <div class="op"><span>Avisarme cada noche</span><button class="int" role="switch" aria-checked="${a.on}" data-a="avisar" aria-label="Avisarme cada noche"${mandando ? ' disabled' : ''}></button></div>
+  <div class="op"><label for="hora">Hora</label><input type="time" id="hora" class="hora" value="${Aviso.horaDe(a.min)}"></div>${a.on ? '<div class="fil"><button class="bt" data-a="probaraviso">Enviar uno de prueba</button></div>' : ''}</section>`;
+}
+const hace = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'hace un momento' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `el ${new Date(t).toLocaleDateString('es-PE', { day: 'numeric', month: 'long' })}`; };
+let claveNube = '';
+function bloqueNube() {
+  const e = Nube.estado();
+  return `<section class="bloq" id="nube"><h2>Mis equipos</h2>${e ? `<p>Tu avance, guardadas, frases y quipu se juntan solos. ${e.err ? `<b class="mal">${esc(e.err)}</b>` : e.at ? `Al día ${hace(e.at)}.` : ''}</p><p>${e.equipos.length > 1 ? `Conectados: ${esc(e.equipos.join(', '))}.` : `Por ahora solo está este equipo (${esc(e.equipos[0])}). Escribe la misma clave en los otros.`}</p><div class="fil"><button class="bt lleno" data-a="sincronizar">Sincronizar ahora</button><button class="bt" data-a="soltarnube">Desconectar este equipo</button></div>`
+    : `<p>Escribe la misma clave en tu celular, iPad y PC para seguir leyendo donde te quedaste. Todo se cifra antes de salir del equipo, así que nadie puede recuperar la clave si la olvidas: anótala.</p><label class="campo"><span>Clave de sincronización</span><input type="text" id="cnube" value="${esc(claveNube)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Mínimo 12 letras o números"></label><div class="fil"><button class="bt lleno" data-a="conectarnube">Conectar</button><button class="bt" data-a="sugerir">Crear una clave</button></div>`}</section>`;
+}
+function bloqueRelatos() {
+  const r = D.relatos; if (!r) return '';
+  const u = 'https://github.com/juancnr25/calc-natural/settings/secrets/actions/new';
+  return r.clave && !r.error ? '<p>Relatos de la madrugada: activos, tres por noche.</p>' : `<p>Relatos de la madrugada: ${r.error ? esc(r.error) : 'falta tu clave en GitHub'}. <a href="${u}" target="_blank" rel="noopener">Agrega el secreto</a> con el nombre GROQ_API_KEY y cada noche se escribirán tres.</p>`;
+}
 function verTu() {
-  const u = Array.from({ length: 30 }, (_, i) => S.dias[haceDias(i)]).filter(Boolean), min = Math.round(u.reduce((a, d) => a + d.s, 0) / 60), fin = Object.keys(S.leidos).length;
-  const top = Object.entries(D.gusto()).sort((a, b) => b[1] - a[1])[0], r = racha(), h = hoy(), falta = Math.max(0, S.aj.meta - Math.floor(h.s / 60)), P = PROVEEDORES[S.aj.prov], mod = S.aj.modelo[S.aj.prov] || P.modelos[0];
+  const u = Array.from({ length: 30 }, (_, i) => delDia(haceDias(i))).filter(Boolean), min = Math.round(u.reduce((a, d) => a + d.s, 0) / 60), fin = Object.keys(S.leidos).length;
+  const top = Object.entries(D.gusto()).sort((a, b) => b[1] - a[1])[0], r = racha(), h = delDia(dia()) || { s: 0, n: 0 }, falta = Math.max(0, S.aj.meta - Math.floor(h.s / 60)), P = PROVEEDORES[S.aj.prov], mod = S.aj.modelo[S.aj.prov] || P.modelos[0];
   const ios = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document && !navigator.standalone;
   return `<h1 class="t">Mi lectura</h1>
   <section class="bloq"><h2>Quipu de 30 días</h2><p>Cada cuerda es un día y cada nudo, cinco minutos. ${cumple(h) ? 'Hoy ya cumpliste.' : `Hoy te ${falta === 1 ? 'falta 1 minuto' : `faltan ${falta} minutos`} o terminar una lectura.`}</p>
@@ -142,18 +173,21 @@ function verTu() {
   <div class="cifras"><div><b>${r}</b><span>${r === 1 ? 'día seguido' : 'días seguidos'}</span></div><div><b>${num(min)}</b><span>minutos en 30 días</span></div><div><b>${num(fin)}</b><span>${fin === 1 ? 'lectura terminada' : 'lecturas terminadas'}</span></div><div><b class="pal">${top ? TEMAS[top[0]].c : 'Ninguno'}</b><span>tema que más terminas</span></div></div>
   <div class="op" style="margin-top:14px"><span>Meta diaria</span><span class="paso"><button data-a="meta" data-v="-5" aria-label="Menos">−</button><output>${S.aj.meta} min</output><button data-a="meta" data-v="5" aria-label="Más">+</button></span></div></section>
   <section class="bloq"><h2>Mis temas</h2><p>Elige los que quieres ver en Hoy, Al azar y Mochila. Sin marcar ninguno, salen todos.</p><div class="chips varias" style="padding:0">${TODOS.map(t => `<button class="chip" data-a="tema" data-v="${t}" aria-pressed="${S.aj.temas.includes(t)}" style="--papel:${TEMAS[t].papel}">${TEMAS[t].c}</button>`).join('')}</div></section>
+  ${bloqueAviso()}
+  ${bloqueNube()}
   <section class="bloq"><h2>Contar como relato</h2><p>Con tu clave de IA, ese botón convierte un artículo de Wikipedia en una historia de unas 900 palabras y separa lo comprobado de la leyenda. La clave se queda en este equipo.</p>
   <label class="campo"><span>Proveedor</span><select data-c="prov">${Object.entries(PROVEEDORES).map(([k, p]) => `<option value="${k}"${k === S.aj.prov ? ' selected' : ''}>${p.n}</option>`).join('')}</select></label>
   <label class="campo"><span>Clave de ${P.n}</span><input class="sec" type="text" data-c="clave" value="${esc(S.aj.claves[S.aj.prov] || '')}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Pega tu clave"></label>
   <label class="campo"><span>Modelo</span><select data-c="modelo">${[...new Set([...P.modelos, mod])].map(m => `<option${m === mod ? ' selected' : ''}>${esc(m)}</option>`).join('')}<option value="*">Escribir otro…</option></select></label>
-  <p><a href="${P.clave}" target="_blank" rel="noopener">Crear una clave en ${P.n}</a></p></section>
+  <p><a href="${P.clave}" target="_blank" rel="noopener">Crear una clave en ${P.n}</a></p>${bloqueRelatos()}</section>
   <section class="bloq"><h2>Equipo</h2>${interruptor('vibrar', 'Vibrar al tocar', 'En iPhone no está disponible')}
-  <div class="op"><span>Respaldo<small>Avance, guardadas y ajustes, sin tus claves</small></span><span class="seg"><button data-a="exportar">Exportar</button><button data-a="importar">Importar</button></span></div>
+  <div class="op"><span>Respaldo<small>Avance, guardadas, frases y ajustes, sin tus claves</small></span><span class="seg"><button data-a="exportar">Exportar</button><button data-a="importar">Importar</button></span></div>
   ${instalar ? '<div class="op"><span>Instalar en este equipo</span><button class="bt lleno" data-a="instalar">Instalar</button></div>' : ios ? '<div class="op"><span>Instalar en iPhone o iPad<small>En Safari toca Compartir y luego “Agregar a inicio”</small></span></div>' : ''}<input type="file" id="archivo" accept=".json,application/json" hidden></section>
-  <section class="bloq"><h2>De dónde salen las lecturas</h2><p><a href="https://es.wikipedia.org" target="_blank" rel="noopener">Wikipedia</a>: artículos completos con licencia CC BY-SA. <a href="https://es.wikisource.org" target="_blank" rel="noopener">Wikisource</a>: cuentos completos de dominio público. <a href="https://elpensante.com" target="_blank" rel="noopener">El Pensante</a>: enlaces a sus artículos y secciones. Su aviso solo permite citar fragmentos, por eso se leen en su página.</p><p>${D.generado ? `${num(D.items.length)} lecturas. Actualizado el ${new Date(D.generado).toLocaleDateString('es-PE', { day: 'numeric', month: 'long' })}. ` : ''}Cordel ${APK?.version?.() || VERSION}.</p></section>`;
+  <section class="bloq"><h2>De dónde salen las lecturas</h2><p><a href="https://es.wikipedia.org" target="_blank" rel="noopener">Wikipedia</a>: artículos completos con licencia CC BY-SA. <a href="https://es.wikisource.org" target="_blank" rel="noopener">Wikisource</a>: cuentos completos de dominio público. <a href="https://elpensante.com" target="_blank" rel="noopener">El Pensante</a>: enlaces a sus artículos y secciones. Su aviso solo permite citar fragmentos, por eso se leen en su página. Los mitos de la selva son textos propios, escritos con IA a partir de las fuentes que cada uno cita al final.</p><p>${D.generado ? `${num(D.items.length)} lecturas. Actualizado el ${new Date(D.generado).toLocaleDateString('es-PE', { day: 'numeric', month: 'long' })}. ` : ''}Cordel ${APK?.version?.() || VERSION}.</p></section>`;
 }
 
 /* ================= lector ================= */
+let perdida = ''; // enlace a una lectura que aún no llega: se reintenta cuando entra el catálogo nuevo
 let L = null; // lectura abierta: { it, b, modo, desde, activo, tic }
 const LUCES = { negro: ['Negro', '#000', '#e6dfd0'], candil: ['Candil', '#3a220d', '#f1d3a2'], papel: ['Papel', '#e9dfc7', '#221b12'], dia: ['Día', '#fff', '#17150f'] };
 const archivoDe = u => { try { return decodeURIComponent(u.split('File:')[1] || '').replace(/ /g, '_'); } catch { return ''; } };
@@ -177,11 +211,11 @@ function barraLector(it) {
 }
 async function abrirLectura(id, modo) {
   const it = D.item(id);
-  if (!it) { vista.innerHTML = `<p class="vacio">Esa lectura ya no está en el cordel.</p><div class="vacio"><a class="bt" href="#/">Ir a Hoy</a></div>`; document.body.classList.remove('leyendo'); return; }
+  if (!it) { perdida = id; vista.innerHTML = `<p class="vacio">Esa lectura ya no está en el cordel.</p><div class="vacio"><a class="bt" href="#/">Ir a Hoy</a></div>`; document.body.classList.remove('leyendo'); return; }
   const yo = L = { it, id, modo, b: null, desde: Date.now(), activo: Date.now(), seg: 0 };
   const cita = it.f === 'e', rel = !cita && it.f === 'w' ? await db.leer('textos', 'r' + id) : null; if (L !== yo) return;
-  const mio = modo === 'relato' && rel;
-  vista.innerHTML = `<article class="lector" data-luz="${S.aj.luz}">${barraLector(it)}<header class="portada" style="--papel:${papel(it)}">${lam(it, 960)}<div class="cu"><h1${largo(mio ? rel.titulo : it.t, 26)}>${esc(mio ? rel.titulo : it.t)}</h1><p class="de">${cita ? `${esc(it.d)}` : `${esc(it.a || TEMAS[temaDe(it)].n)}, <span id="mins">${plural(mio ? minutos(palabras(rel.b)) : it.m, 'minuto', 'minutos')}</span>`}</p><div class="bots">${cita ? `<a class="bt lleno" href="${esc(it.u)}" target="_blank" rel="noopener" data-a="original">${I.fuera}Leer en El Pensante</a><button class="bt" data-a="marcar">${S.leidos[id] ? 'Quitar de leídas' : 'Ya la leí'}</button>` : `${Voz.hayVoz() ? `<button class="bt lleno" data-a="oir">${I.voz}Escuchar</button>` : ''}${it.f === 'w' ? (mio ? `<a class="bt" href="#/l/${id}" data-a="cambia">Ver original</a>` : rel ? `<a class="bt" href="#/l/${id}/relato" data-a="cambia">${I.relato}Ver relato</a>` : `<button class="bt" data-a="relatar">${I.relato}Contar como relato</button>`) : ''}`}</div></div></header><div id="txt">${cita ? '' : '<p class="cargando">Abriendo…</p>'}</div></article>`;
+  const mio = modo === 'relato' && rel, noche = it.f === 'w' && D.item('h' + id.slice(1)), orig = it.f === 'h' && D.item(it.o);
+  vista.innerHTML = `<article class="lector" data-luz="${S.aj.luz}">${barraLector(it)}<header class="portada" style="--papel:${papel(it)}">${lam(it, 960)}<div class="cu"><h1${largo(mio ? rel.titulo : it.t, 26)}>${esc(mio ? rel.titulo : it.t)}</h1><p class="de">${cita ? `${esc(it.d)}` : `${esc(it.a || TEMAS[temaDe(it)].n)}, <span id="mins">${plural(mio ? minutos(palabras(rel.b)) : it.m, 'minuto', 'minutos')}</span>`}</p><div class="bots">${cita ? `<a class="bt lleno" href="${esc(it.u)}" target="_blank" rel="noopener" data-a="original">${I.fuera}Leer en El Pensante</a><button class="bt" data-a="marcar">${S.leidos[id] ? 'Quitar de leídas' : 'Ya la leí'}</button>` : `${Voz.hayVoz() ? `<button class="bt lleno" data-a="oir">${I.voz}Escuchar</button>` : ''}${orig ? `<a class="bt" href="#/l/${it.o}" data-a="cambia">Ver el artículo</a>` : ''}${it.f === 'w' ? (mio ? `<a class="bt" href="#/l/${id}" data-a="cambia">Ver original</a>` : rel ? `<a class="bt" href="#/l/${id}/relato" data-a="cambia">${I.relato}Ver relato</a>` : noche ? `<a class="bt" href="#/l/${noche.id}" data-a="cambia">${I.relato}Ver relato</a>` : `<button class="bt" data-a="relatar">${I.relato}Contar como relato</button>`) : ''}`}</div></div></header><div id="txt">${cita ? '' : '<p class="cargando">Abriendo…</p>'}</div></article>`;
   observar(); scrollTo(0, 0);
   if (cita) { S.prog[id] = S.prog[id] || { p: 0, t: Date.now() }; return relacionadas(it, yo); }
   try {
@@ -189,13 +223,16 @@ async function abrirLectura(id, modo) {
     if (!mio && !D.items.includes(it)) $('#mins').textContent = plural(D.ajustarMinutos(it, b), 'minuto', 'minutos');
     const hs = b.map((x, i) => [x, i]).filter(([x]) => x[0] === 'h' && x[1] === 2);
     $('#txt').innerHTML = `${hs.length > 2 ? `<details class="indice"><summary>Partes de esta lectura (${hs.length})</summary>${hs.map(([x, i]) => `<button data-a="ir" data-i="${i}">${esc(x[2])}</button>`).join('')}</details>` : ''}<div class="${clasesCuerpo()}" id="cuerpo" style="${estiloCuerpo()}">${cuerpo(b, it.if)}</div>${creditos(it, mio ? rel : null)}<div class="sigue">${fila('Sigue en el cordel', D.parecidas(it, 8))}</div>`;
-    const p = S.prog[id]; if (!mio && p?.b > 1 && p.p < .97) { document.querySelector(`[data-b="${p.b}"]`)?.scrollIntoView(); aviso('Retomas donde te quedaste', 'Ir al inicio', () => scrollTo(0, 0)); }
+    repintarFrases(); const p = S.prog[id], meta = destino?.l === id && destino; destino = null;
+    if (meta) irAFrase(meta); else if (!mio && p?.b > 1 && p.p < .97) { document.querySelector(`[data-b="${p.b}"]`)?.scrollIntoView(); aviso('Retomas donde te quedaste', 'Ir al inicio', () => scrollTo(0, 0)); }
     medir();
   } catch (e) { if (L === yo) $('#txt').innerHTML = `<div class="cargando"><p>${esc(e.message)}</p><p style="margin-top:14px"><button class="bt" data-a="reintentar">Reintentar</button></p></div>`; }
 }
 function creditos(it, rel) {
   const foto = it.if ? ` Imagen de portada: <a href="https://commons.wikimedia.org/wiki/File:${encodeURIComponent(it.if)}" target="_blank" rel="noopener">Wikimedia Commons</a>.` : '';
   const t = rel ? `Relato escrito con IA (${esc(rel.modelo)}) a partir del artículo <a href="${esc(it.u)}" target="_blank" rel="noopener">${esc(it.t)}</a> de Wikipedia, CC BY-SA 4.0. Puede tener errores: contrasta los datos con el original.`
+    : it.f === 'h' ? `Relato escrito con IA (${esc(it.mo)}) a partir del artículo <a href="${esc(it.u)}" target="_blank" rel="noopener">${esc(it.ot)}</a> de Wikipedia, CC BY-SA 4.0. Un programa comprobó que sus cifras y nombres estén en el original. Lo demás puede tener errores.`
+    : it.f === 'a' ? `${it.a ? `Escrito por ${esc(it.a)}` : 'Texto escrito con IA para Cordel'} a partir de estas fuentes. Las escenas de apertura son recreaciones. ${(it.fu || []).map(x => x.u ? `<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a>` : esc(x.t)).join('. ')}. <a href="${esc(it.u)}" target="_blank" rel="noopener">Ver o corregir este texto en GitHub</a>.`
     : it.f === 's' ? `${it.a ? `Obra de ${esc(it.a)}. ` : ''}Texto de <a href="${esc(it.u)}" target="_blank" rel="noopener">Wikisource</a>.` : `Texto de <a href="${esc(it.u)}" target="_blank" rel="noopener">Wikipedia</a>, escrito por sus colaboradores, con licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Se quitaron tablas, notas y referencias.`;
   return `<footer class="credito" id="final"><p>${t}${foto}</p><button class="bt" data-a="marcar">${S.leidos[it.id] ? 'Quitar de leídas' : 'Marcar como leída'}</button></footer>`;
 }
@@ -208,6 +245,33 @@ async function relacionadas(it, yo) {
 }
 const vistos = new Map(); // resultados de búsqueda que aún no se han abierto
 
+/* ================= frases ================= */
+let destino = null, elegida = null, relojSel;
+const misFrases = () => Object.entries(S.frases).filter(([, f]) => f.l === L.id && (f.m || '') === (L.modo || ''));
+const repintarFrases = () => { const c = $('#cuerpo'); if (c && L) pintarFrases(c, misFrases()); };
+function irAFrase(f) { const m = document.querySelector(`mark[data-frase="${f.id}"]`); if (!m) return aviso('Esa frase ya no está en el texto'); m.scrollIntoView({ block: 'center' }); }
+document.addEventListener('selectionchange', () => { // la barra sale cuando terminas de elegir el texto
+  clearTimeout(relojSel); relojSel = setTimeout(() => {
+    const c = $('#cuerpo'), s = getSelection(), b = $('#elegir'); let t = [];
+    if (L?.b && c && s.rangeCount && !s.isCollapsed && s.getRangeAt(0).intersectsNode(c)) t = tramos(c, s.getRangeAt(0));
+    elegida = t.length ? t : null; b.hidden = !elegida;
+    if (elegida && !b.innerHTML) b.innerHTML = `<button data-a="guardarfrase">${I.frase}Guardar</button><button data-a="notafrase">${I.nota}Con nota</button><button data-a="mandarfrase">${I.compartir}Compartir</button>`;
+  }, 260);
+});
+$('#elegir').addEventListener('pointerdown', e => e.preventDefault()); // conserva la selección al tocar la barra
+function guardarFrase() {
+  if (!elegida || !L) return ''; const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 5), t = $('.portada h1')?.textContent || L.it.t;
+  S.frases[id] = { l: L.id, p: elegida, t: Date.now(), tt: t, ...(L.modo ? { m: L.modo } : {}) }; D.recordar(L.it); guardar(true); soltarSeleccion(); repintarFrases(); return id;
+}
+function soltarSeleccion() { getSelection().removeAllRanges(); elegida = null; $('#elegir').hidden = true; }
+const enlace = (l, m) => `https://juancnr25.github.io/calc-natural/cordel/#/l/${l}${m ? '/' + m : ''}`;
+async function mandar(t, u = '') { if (APK) return APK.compartir(u ? `${t}\n${u}` : t); if (navigator.share) { try { await navigator.share(u ? { text: t, url: u } : { text: t }); } catch { /* cancelado */ } } else { await navigator.clipboard?.writeText(u ? `${t}\n${u}` : t); aviso('Copiado'); } }
+const citar = f => `“${textoFrase(f)}”\n${f.tt || ''}`;
+function hojaFrase(id) {
+  const f = S.frases[id]; if (!f) return;
+  abrirHoja(`<h2>Tu frase</h2><blockquote class="fq">${esc(textoFrase(f))}</blockquote><label class="campo"><span>Nota</span><textarea id="notaf" rows="3" placeholder="Qué te hizo pensar">${esc(f.n || '')}</textarea></label><div class="fil"><button class="bt lleno" data-a="ponernota" data-id="${id}">Guardar nota</button><button class="bt" data-a="compartirfrase" data-id="${id}">Compartir</button><button class="bt" data-a="quitarfrase" data-id="${id}">Quitar</button></div>`);
+}
+
 /* avance, tiempo y final */
 let mirador;
 function observar() { mirador?.disconnect(); }
@@ -216,8 +280,9 @@ function medir() {
   const f = $('#final'); if (f) mirador.observe(f); alDesplazar();
 }
 function terminar() {
-  if (!L || S.leidos[L.id]) return; S.leidos[L.id] = Date.now(); hoy().n++; delete S.prog[L.id]; D.recordar(L.it); guardar(true); vibrar([20, 50, 30]);
+  if (!L || S.leidos[L.id]) return; const deHoy = S.aj.aviso.on && D.agenda(1)[0]?.id === L.id; S.leidos[L.id] = Date.now(); hoy().n++; delete S.prog[L.id]; D.recordar(L.it); guardar(true); vibrar([20, 50, 30]);
   const b = document.querySelector('.credito [data-a=marcar]'); if (b) b.textContent = 'Quitar de leídas';
+  if (deHoy) Aviso.renovar(true).catch(() => {});
   const r = racha(); aviso(r > 1 ? `Lectura terminada. Llevas ${r} días seguidos` : 'Lectura terminada. Un nudo más en tu quipu');
 }
 let pend;
@@ -235,7 +300,7 @@ function alDesplazar() {
 addEventListener('scroll', alDesplazar, { passive: true });
 setInterval(() => { // suma tiempo solo si estás leyendo o escuchando
   if (!L || !L.b || document.hidden && !V.on) return; if (!V.on && Date.now() - L.activo > 100000) return;
-  const antes = cumple(S.dias[dia()]), h = hoy(); h.s += 5; L.seg += 5; guardar(); if (!antes && cumple(h)) aviso(`Meta de ${S.aj.meta} minutos cumplida`);
+  const antes = cumple(delDia(dia())), h = hoy(); h.s += 5; L.seg += 5; guardar(); if (!antes && cumple(delDia(dia()))) aviso(`Meta de ${S.aj.meta} minutos cumplida`);
 }, 5000);
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { if (L) L.activo = Date.now(); }, { passive: true });
 
@@ -311,19 +376,31 @@ const A = {
   sacar: async b => { const id = b.dataset.id; await D.desempacar(id); S.mochila.n = Math.max(0, S.mochila.n - 1); guardar(); pintar(true); },
   vaciar: () => abrirHoja(`<h2>¿Vaciar la mochila?</h2><p>Se borran los textos y fotos guardados en este equipo. Tu avance y tus guardadas se conservan.</p><div class="fil"><button class="bt lleno" data-a="vaciarya">Vaciar</button><button class="bt" data-a="cerrarhoja">Conservar</button></div>`),
   vaciarya: async () => { hoja.close(); M.ocupada = null; S.mochila.n = 0; for (const id of Object.keys(S.mochila.ids)) await D.desempacar(id); pintar(true); },
-  tema: b => { const v = b.dataset.v, l = S.aj.temas; S.aj.temas = l.includes(v) ? l.filter(x => x !== v) : [...l, v]; b.setAttribute('aria-pressed', S.aj.temas.includes(v)); guardar(); },
-  meta: b => { S.aj.meta = Math.max(5, Math.min(90, S.aj.meta + +b.dataset.v)); guardar(); pintar(true); },
+  tema: b => { const v = b.dataset.v, l = S.aj.temas; S.aj.temas = l.includes(v) ? l.filter(x => x !== v) : [...l, v]; S.ajT = Date.now(); b.setAttribute('aria-pressed', S.aj.temas.includes(v)); guardar(); },
+  meta: b => { S.aj.meta = Math.max(5, Math.min(90, S.aj.meta + +b.dataset.v)); S.ajT = Date.now(); guardar(); pintar(true); },
   int: b => { const k = b.dataset.k; S.aj[k] = !S.aj[k]; b.setAttribute('aria-checked', S.aj[k]); guardar(); aplicarLector(); },
   exportar: () => { descargar(`cordel-respaldo-${dia()}.json`, respaldo()); if (!APK) aviso('Respaldo descargado'); }, importar: () => $('#archivo').click(),
   instalar: async () => { instalar.prompt(); await instalar.userChoice; instalar = null; pintar(true); },
   volver: () => saltos > 0 ? history.back() : location.replace('#/'),
-  cinta: b => { const id = L.id; if (S.guardados[id]) delete S.guardados[id]; else { S.guardados[id] = Date.now(); D.recordar(L.it); } guardar(); const on = !!S.guardados[id]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.innerHTML = on ? I.guardado : I.guardar; aviso(on ? 'Guardada en tu mochila, pestaña Guardadas' : 'Quitada de guardadas'); },
-  compartir: async () => { const d = { title: L.it.t, text: `${L.it.t}. ${L.it.d}`.slice(0, 240), url: L.it.u }; if (APK) return APK.compartir(`${d.text}\n${d.url}`); if (navigator.share) try { await navigator.share(d); } catch { /* cancelado */ } else { await navigator.clipboard?.writeText(d.url); aviso('Enlace copiado'); } },
+  cinta: b => { const id = L.id; if (S.guardados[id]) borrar('guardados', id); else { S.guardados[id] = Date.now(); D.recordar(L.it); } guardar(); const on = !!S.guardados[id]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.innerHTML = on ? I.guardado : I.guardar; aviso(on ? 'Guardada en tu mochila, pestaña Guardadas' : 'Quitada de guardadas'); },
+  compartir: async () => { const d = { title: L.it.t, text: `${L.it.t}. ${L.it.d}`.slice(0, 240), url: L.it.f === 'a' || L.it.f === 'h' ? enlace(L.id) : L.it.u }; if (APK) return APK.compartir(`${d.text}\n${d.url}`); if (navigator.share) try { await navigator.share(d); } catch { /* cancelado */ } else { await navigator.clipboard?.writeText(d.url); aviso('Enlace copiado'); } },
+  guardarfrase: () => { if (guardarFrase()) aviso('Frase guardada en tu mochila, pestaña Frases'); }, notafrase: () => { const id = guardarFrase(); if (id) { hojaFrase(id); $('#notaf').focus(); } },
+  mandarfrase: () => { if (!elegida) return; const f = { p: elegida, tt: $('.portada h1')?.textContent }, u = enlace(L.id, L.modo); soltarSeleccion(); mandar(citar(f), u); },
+  editarfrase: b => hojaFrase(b.dataset.id), verfrase: b => { const f = S.frases[b.dataset.id]; if (!D.item(f.l)) return hojaFrase(b.dataset.id); destino = { ...f, id: b.dataset.id }; location.hash = `#/l/${f.l}${f.m ? '/' + f.m : ''}`; },
+  ponernota: b => { const f = S.frases[b.dataset.id], n = $('#notaf').value.trim(); if (n) f.n = n; else delete f.n; f.t = Date.now(); guardar(true); hoja.close(); trasFrase(); aviso(n ? 'Nota guardada' : 'Nota borrada'); },
+  compartirfrase: b => { const f = S.frases[b.dataset.id]; mandar(citar(f) + (f.n ? `\n\n${f.n}` : ''), enlace(f.l, f.m)); },
+  quitarfrase: b => { const id = b.dataset.id, f = S.frases[id]; borrar('frases', id); guardar(true); hoja.close(); trasFrase(); aviso('Frase quitada', 'Deshacer', () => { S.frases[id] = { ...f, t: Date.now() }; delete S.borr['f:' + id]; guardar(true); trasFrase(); }); },
+  compartirfrases: () => mandar(Object.values(S.frases).sort((a, b) => b.t - a.t).map(f => citar(f) + (f.n ? `\nNota: ${f.n}` : '')).join('\n\n')),
+  avisar: async () => { const on = !S.aj.aviso.on; mandando = true; pintar(true); try { if (on) await Aviso.activar(); else await Aviso.quitar(); aviso(on ? `Te avisaré a las ${Aviso.horaDe(S.aj.aviso.min)}` : 'Ya no te avisaré'); } catch (e) { S.aj.aviso.on = false; guardar(); abrirHoja(`<h2>No se activó el aviso</h2><p>${esc(e.message)}</p><button class="bt" data-a="cerrarhoja">Entendido</button>`); } mandando = false; pintar(true); },
+  probaraviso: async b => { b.disabled = true; try { await Aviso.probar(); aviso('Enviado. Debe llegar en unos segundos'); } catch (e) { aviso(e.message); } b.disabled = false; },
+  sugerir: () => { const p = 'sauce lupuna bufeo canoa tigre aguaje remo luna garza anzuelo camino piedra trueno farol cordel machete orilla selva hamaca lluvia candil paiche ceiba tambo quena brasa loro cedro nieve puente cuervo reloj'.split(' '), n = crypto.getRandomValues(new Uint32Array(6)); claveNube = [...n.slice(0, 5)].map(x => p[x % p.length]).join('-') + '-' + (100 + n[5] % 900); $('#cnube').value = claveNube; aviso('Anota esta clave y escríbela igual en tus otros equipos'); },
+  conectarnube: () => conectarNube(false), crearnube: () => { hoja.close(); conectarNube(true); }, sincronizar: async b => { b.disabled = true; b.textContent = 'Sincronizando…'; await sincronizar(true); pintar(true); const e = Nube.estado(); aviso(e?.err || 'Todo al día'); },
+  soltarnube: () => abrirHoja('<h2>¿Desconectar este equipo?</h2><p>Lo que ya leíste se queda aquí. Los cambios nuevos dejarán de llegar a tus otros equipos.</p><div class="fil"><button class="bt lleno" data-a="soltarya">Desconectar</button><button class="bt" data-a="cerrarhoja">Seguir conectado</button></div>'), soltarya: () => { Nube.desconectar(); hoja.close(); pintar(true); },
   ajustes: hojaAjustes, cerrarhoja: () => hoja.close(),
   luz: b => { S.aj.luz = b.dataset.v; guardar(); aplicarLector(); hojaAjustes(); }, letra: b => { S.aj.letra = b.dataset.v; guardar(); aplicarLector(); hojaAjustes(); }, ancho: b => { S.aj.ancho = b.dataset.v; guardar(); aplicarLector(); hojaAjustes(); },
   tam: b => { S.aj.tam = Math.max(14, Math.min(34, S.aj.tam + +b.dataset.v)); guardar(); aplicarLector(); hojaAjustes(); }, alto: b => { S.aj.alto = +Math.max(1.3, Math.min(2.1, S.aj.alto + +b.dataset.v)).toFixed(2); guardar(); aplicarLector(); hojaAjustes(); },
   ir: b => { document.querySelector(`[data-b="${b.dataset.i}"]`)?.scrollIntoView({ behavior: 'smooth' }); }, reintentar: () => navegar(),
-  marcar: b => { const id = L.id; if (S.leidos[id]) { delete S.leidos[id]; guardar(); b.textContent = L.it.f === 'e' ? 'Ya la leí' : 'Marcar como leída'; } else { terminar(); b.textContent = 'Quitar de leídas'; } },
+  marcar: b => { const id = L.id; if (S.leidos[id]) { borrar('leidos', id); guardar(); b.textContent = L.it.f === 'e' ? 'Ya la leí' : 'Marcar como leída'; } else { terminar(); b.textContent = 'Quitar de leídas'; } },
   relatar: contarRelato,
   oir: () => { if (!L.b) return aviso('Espera a que cargue el texto'); if (V.abierto) return V.on ? pausar() : hablar(V.i); hablar(scrollY > ($('.portada')?.offsetHeight || 0) - 80 ? primeroVisible() : 0); },
   vpausa: () => V.on ? pausar() : hablar(V.i), vantes: () => hablar(vecino(-1)), vluego: () => hablar(vecino(1)), vcerrar: cerrarVoz,
@@ -331,7 +408,8 @@ const A = {
   vdormir: () => { const v = [0, 10, 20, 40]; V.dormir = v[(v.indexOf(V.dormir) + 1) % v.length]; clearTimeout(V.tz); if (V.dormir) { V.tz = setTimeout(cerrarVoz, V.dormir * 60000); aviso(`La voz se apaga en ${V.dormir} minutos`); } pintarVoz(); }
 };
 document.addEventListener('click', e => {
-  const c = e.target.closest('[data-dia]'); if (c) { const d = S.dias[c.dataset.dia], f = new Date(c.dataset.dia + 'T12:00'); const nd = f.toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' }); $('#dq').textContent = `${nd[0].toUpperCase() + nd.slice(1)}: ${d ? `${plural(Math.round(d.s / 60), 'minuto', 'minutos')}, ${plural(d.n, 'lectura terminada', 'lecturas terminadas')}` : 'sin lectura'}`; vibrar(); return; }
+  const c = e.target.closest('[data-dia]'); if (c) { const d = delDia(c.dataset.dia), f = new Date(c.dataset.dia + 'T12:00'); const nd = f.toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' }); $('#dq').textContent = `${nd[0].toUpperCase() + nd.slice(1)}: ${d ? `${plural(Math.round(d.s / 60), 'minuto', 'minutos')}, ${plural(d.n, 'lectura terminada', 'lecturas terminadas')}` : 'sin lectura'}`; vibrar(); return; }
+  const q = e.target.closest('mark[data-frase]'); if (q && getSelection().isCollapsed) { vibrar(); return hojaFrase(q.dataset.frase); }
   const b = e.target.closest('[data-a],a,summary'); if (!b) return; vibrar(); const f = A[b.dataset.a]; if (f) f(b, e);
 });
 document.addEventListener('input', e => {
@@ -340,11 +418,32 @@ document.addEventListener('input', e => {
 document.addEventListener('keydown', e => { if (e.target.id === 'q' && e.key === 'Enter') { e.target.blur(); clearTimeout(tw); enWeb(); } });
 document.addEventListener('change', async e => {
   const t = e.target, c = t.dataset.c, p = S.aj.prov;
+  if (t.id === 'cnube') claveNube = t.value;
+  if (t.id === 'hora' && t.value) { S.aj.aviso.min = Aviso.minutoDe(t.value); guardar(); if (S.aj.aviso.on) Aviso.renovar(true).then(() => aviso(`Te avisaré a las ${t.value}`)).catch(x => aviso(x.message)); }
   if (t.id === 'archivo' && t.files[0]) { try { restaurar(await t.files[0].text()); aviso('Respaldo recuperado'); pintar(); } catch (x) { aviso(x instanceof SyntaxError ? 'Ese archivo no es un respaldo de Cordel.' : x.message); } t.value = ''; }
   if (c === 'prov') { S.aj.prov = t.value; guardar(); pintar(true); }
   if (c === 'clave') { S.aj.claves[p] = t.value.trim(); guardar(true); aviso(t.value.trim() ? 'Clave guardada en este equipo' : 'Clave borrada'); }
   if (c === 'modelo') { if (t.value === '*') { abrirHoja('<h2>Otro modelo</h2><label class="campo"><span>Nombre exacto del modelo</span><input id="mod" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="bt lleno" id="modok">Usar este modelo</button>'); $('#modok').onclick = () => { const v = $('#mod').value.trim(); if (v) S.aj.modelo[p] = v; guardar(); hoja.close(); }; hoja.addEventListener('close', () => pintar(true), { once: true }); } else { S.aj.modelo[p] = t.value; guardar(); } }
 });
+
+/* ================= varios equipos ================= */
+const trasFrase = () => ruta.v === 'l' ? repintarFrases() : pintar(true);
+let relojNube, ultimaNube = 0;
+async function sincronizar(ya) {
+  if (!Nube.conectado() || (!ya && Date.now() - ultimaNube < 45000)) return; clearTimeout(relojNube); relojNube = 0; ultimaNube = Date.now();
+  if (!await Nube.sincronizar()) return;
+  if (ruta.v === 'l') repintarFrases(); else if (!document.activeElement?.matches('input,textarea,select')) pintar(true);
+}
+alCambiar(() => { if (Nube.conectado()) relojNube ||= setTimeout(() => { relojNube = 0; sincronizar(true); }, 60000); });
+document.addEventListener('visibilitychange', () => sincronizar(document.hidden));
+addEventListener('online', () => sincronizar());
+async function conectarNube(crear) {
+  const v = ($('#cnube')?.value || claveNube).trim(); claveNube = v; if (v.length < 12) return aviso('La clave necesita 12 letras o números como mínimo');
+  if (!navigator.onLine) return aviso('Necesitas conexión para conectar este equipo');
+  const b = $('[data-a=conectarnube]'); if (b) { b.disabled = true; b.textContent = 'Conectando…'; }
+  try { if (await Nube.conectar(v, crear) === 'nueva') abrirHoja(`<h2>Esa clave es nueva</h2><p>Ningún equipo la usa todavía. Si es el primero, créala. Si ya conectaste otro, revisa que esté escrita igual.</p><p class="clv">${esc(v)}</p><div class="fil"><button class="bt lleno" data-a="crearnube">Crear con esta clave</button><button class="bt" data-a="cerrarhoja">Revisarla</button></div>`); else { claveNube = ''; aviso('Este equipo quedó conectado'); } }
+  catch (e) { aviso(e.message); } pintar(true);
+}
 
 /* ================= rutas ================= */
 function pintar(quieto) {
@@ -354,8 +453,9 @@ function pintar(quieto) {
 }
 let previa = '';
 function navegar() {
-  const [, v = '', a, b] = location.hash.split('/'); cerrarVoz(); if (hoja.open) hoja.close();
+  const [, v = '', a, b] = location.hash.split('/'); cerrarVoz(); $('#elegir').hidden = true; elegida = null; if (hoja.open) hoja.close();
   if (L) { guardar(true); L = null; mirador?.disconnect(); }
+  if (v === 'relatos') { Object.assign(F, { q: '', web: null, tema: '', dur: '', fu: 'a', n: 40 }); return location.replace('#/explorar'); }
   if (v === 'l' && a) { if (vistos.has(a) && !D.item(a)) S.extra[a] = vistos.get(a); ruta = { v: 'l', id: a }; document.body.classList.add('leyendo'); abrirLectura(a, b); colorBarra(); }
   else {
     document.body.classList.remove('leyendo'); ruta = { v: ['explorar', 't', 'mochila', 'tu'].includes(v) ? v : 'hoy' };
@@ -366,8 +466,9 @@ function navegar() {
 }
 addEventListener('hashchange', () => { saltos++; navegar(); });
 history.scrollRestoration = 'manual';
-window.__androidBack = () => { if (hoja.open) { hoja.close(); return true; } if (V.abierto) { cerrarVoz(); return true; } if (ruta.v !== 'hoy') { A.volver(); return true; } return false; };
-window.__appPausa = () => guardar(true);
+window.__androidBack = () => { if (hoja.open) { hoja.close(); return true; } if (elegida) { soltarSeleccion(); return true; } if (V.abierto) { cerrarVoz(); return true; } if (ruta.v !== 'hoy') { A.volver(); return true; } return false; };
+window.__appPausa = () => { guardar(true, true); sincronizar(true); };
+window.__avisoPermiso = ok => { if (ok) return; Aviso.quitar(); if (ruta.v === 'tu') pintar(true); aviso('Android bloqueó las notificaciones. Permítelas en Ajustes, Aplicaciones, Cordel.'); };
 
 /* ================= arranque ================= */
 let recargaPendiente = false;
@@ -375,13 +476,16 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalar = e;
 addEventListener('online', () => { if (!D.items.length) A.recargar(); });
 if (!APK && 'serviceWorker' in navigator) {
   const habia = navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').then(r => { document.addEventListener('visibilitychange', () => !document.hidden && r.update().catch(() => {})); }).catch(() => {});
+  navigator.serviceWorker.addEventListener('message', e => { if (/^#\/(l\/[\w-]+)?$/.test(e.data?.ir || '')) location.hash = e.data.ir; }); // tocaste el aviso con la app abierta
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!habia) return; if (ruta.v === 'l') recargaPendiente = true; else location.reload(); });
 }
 (async () => {
   const q = new URLSearchParams(location.search), comp = q.get('st_title') || q.get('st');
   if (comp) { F.q = comp.replace(/https?:\/\/\S+/g, '').split(/[:|]/)[0].trim().slice(0, 60); history.replaceState(null, '', location.pathname + '#/explorar'); }
   else if (q.get('v') === 'azar') history.replaceState(null, '', location.pathname);
+  if (!S.selva) { S.selva = 1; if (S.aj.temas.length && !S.aj.temas.includes('selva')) S.aj.temas.unshift('selva'); guardar(); } // tema nuevo en la 1.1: entra a tu selección una sola vez
   pintarBarra(); vista.innerHTML = '<p class="vacio">Abriendo el cordel…</p>';
-  await D.iniciar(nuevo => { if (nuevo && ruta.v === 'hoy' && scrollY < 200 && !L) pintar(true); setTimeout(reponer, 4000); });
+  await D.iniciar(nuevo => { if (nuevo && perdida && ruta.id === perdida && D.item(perdida)) { perdida = ''; navegar(); } else if (nuevo && ruta.v === 'hoy' && scrollY < 200 && !L) pintar(true); setTimeout(reponer, 4000); });
   navegar(); if (q.get('v') === 'azar') A.azar(); if (comp) enWeb(); D.limpiarTextos().catch(() => {});
+  sincronizar(true); setTimeout(() => Aviso.renovar().catch(() => {}), 6000);
 })();

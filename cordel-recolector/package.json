@@ -3,6 +3,6 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "scripts": { "recolectar": "node recolectar.mjs" },
+  "scripts": { "recolectar": "node recolectar.mjs", "test": "node --test pruebas/" },
   "dependencies": { "linkedom": "^0.18.12" }
 }

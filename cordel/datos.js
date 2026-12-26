@@ -1,21 +1,21 @@
 /* Catálogo y textos. El recolector los publica cada madrugada en la rama cordel-datos. */
 import { extraer, palabras, minutos, resumen } from './extractor.js';
-import { S, db, guardar } from './almacen.js';
-import { azar, semilla, temaDe } from './grabados.js';
+import { S, db, guardar, dia } from './almacen.js';
+import { TEMAS, azar, semilla, temaDe } from './grabados.js';
 
 const RAMA = 'juancnr25/calc-natural';
 const CRUDO = `https://raw.githubusercontent.com/${RAMA}/cordel-datos/`;
 const CDN = `https://cdn.jsdelivr.net/gh/${RAMA}@cordel-datos/`;
-export const FUENTES = { w: 'Wikipedia', s: 'Wikisource', e: 'El Pensante', r: 'Relato con IA' };
+export const FUENTES = { w: 'Wikipedia', s: 'Wikisource', e: 'El Pensante', h: 'Relato con IA', a: 'Colección Cordel' };
 
-export let items = [], porId = new Map(), generado = '';
+export let items = [], porId = new Map(), generado = '', relatos = null;
 /** El APK trae todos los textos adentro: estas lecturas no necesitan señal. */
 export const incluidas = new Set();
 const APK = !!window.AndroidCordel;
 const plazo = ms => AbortSignal.timeout(ms);
 const json = async (u, ms = 12000) => { const r = await fetch(u, { signal: plazo(ms) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
 
-function usar(c) { items = c.items; generado = c.generado; porId = new Map(items.map(x => [x.id, x])); }
+function usar(c) { items = c.items; generado = c.generado; relatos = c.relatos || null; porId = new Map(items.map(x => [x.id, x])); }
 export const item = id => porId.get(id) || S.extra[id];
 
 /** Muestra lo que haya en el equipo y luego busca novedades. avisar(true) si llegó un catálogo más nuevo. */
@@ -45,16 +45,18 @@ async function enVivo(it) {
   return extraer(d.querySelector('.mw-parser-output') || d.body);
 }
 export async function texto(it, guardarlo = true) {
-  const g = await db.leer('textos', it.id); if (g?.b?.length) return g.b;
-  let b;
+  const g = await db.leer('textos', it.id), vigente = x => it.f !== 'a' || !it.rev || x.rev === it.rev; // la colección propia se corrige: se busca la última versión
+  if (g?.b?.length && (vigente(g) || !navigator.onLine)) return g.b;
+  let x, viejo = g?.b?.length ? g : null;
   if (it.f !== 'r') {
-    const orden = porId.has(it.id) ? [() => json(`${CDN}textos/${it.id}.json`).then(x => x.b), () => json(`${CRUDO}textos/${it.id}.json`).then(x => x.b), () => json(`./datos/textos/${it.id}.json`).then(x => x.b), () => enVivo(it)] : [() => enVivo(it)];
-    if (orden.length > 1 && (!navigator.onLine || incluidas.has(it.id))) orden.unshift(...orden.splice(-2, 1)); // primero lo que ya está en el equipo
-    for (const f of orden) try { b = await f(); if (b?.length) break; } catch { /* siguiente origen */ }
+    const cdn = () => json(`${CDN}textos/${it.id}.json`), crudo = () => json(`${CRUDO}textos/${it.id}.json`), adentro = () => json(`./datos/textos/${it.id}.json`), vivo = async () => ({ b: await enVivo(it) }), wiki = it.f === 'w' || it.f === 's';
+    const orden = !porId.has(it.id) ? (wiki ? [vivo] : []) : it.f === 'a' ? [crudo, cdn, adentro] : wiki ? [cdn, crudo, adentro, vivo] : [cdn, crudo, adentro];
+    if (orden.includes(adentro) && (!navigator.onLine || incluidas.has(it.id))) orden.unshift(...orden.splice(orden.indexOf(adentro), 1)); // primero lo que ya está en el equipo
+    for (const f of orden) try { const y = await f(); if (!y.b?.length) continue; if (vigente(y)) { x = y; break; } viejo ||= y; } catch { /* siguiente origen */ }
   }
-  if (!b?.length) throw new Error(navigator.onLine ? 'No se pudo traer el texto. Prueba de nuevo en un momento.' : 'Esta lectura no está en tu mochila y ahora no tienes conexión.');
-  if (guardarlo) db.poner('textos', it.id, { b, uso: Date.now() }).catch(() => {});
-  return b;
+  x ||= viejo; if (!x) throw new Error(navigator.onLine ? 'No se pudo traer el texto. Prueba de nuevo en un momento.' : 'Esta lectura no está en tu mochila y ahora no tienes conexión.');
+  if (guardarlo) db.poner('textos', it.id, { b: x.b, rev: x.rev, uso: Date.now() }).catch(() => {});
+  return x.b;
 }
 /** Borra textos abiertos hace tiempo que no están guardados ni en la mochila. */
 export async function limpiarTextos(max = 150) {
@@ -104,12 +106,19 @@ export function mezclar(lista, sal, n = 14) {
   while (r.length < n && (libres.length || citas.length)) r.push((r.length % 4 === 3 && citas.length ? citas : libres.length ? libres : citas).shift());
   return r;
 }
-export function lecturaDelDia(temas, sal) {
-  const h = new Date().getHours(), noche = h >= 18 || h < 5, g = gusto();
-  const c = items.filter(i => i.f !== 'e' && !S.leidos[i.id] && i.k.some(t => temas.includes(t)) && i.m >= 3 && i.m <= 35 && (i.i || i.f === 's'));
+export const esNoche = () => { const h = new Date().getHours(); return h >= 18 || h < 5; };
+export function lecturaDelDia(temas, sal, noche = esNoche()) {
+  const g = gusto();
+  const c = items.filter(i => i.f !== 'e' && !S.leidos[i.id] && i.k.some(t => temas.includes(t)) && (i.m >= 3 || i.f === 'a') && i.m <= 35 && (i.i || i.g || i.f === 's'));
   let mejor, max = -1;
-  for (const i of c) { const t = i.k.find(k => temas.includes(k)); let p = azar(sal + i.id)() * (1 + Math.min(.4, (g[t] || 0) * .05)); if (noche && ['fantasmas', 'cuentos', 'misterios', 'leyendas'].includes(t)) p *= 1.25; if (p > max) { max = p; mejor = i; } }
+  for (const i of c) { const t = i.k.find(k => temas.includes(k)); let p = azar(sal + i.id)() * (1 + Math.min(.4, (g[t] || 0) * .05)); if (i.f === 'h' || i.f === 'a') p *= 1.3; if (noche && ['selva', 'fantasmas', 'cuentos', 'misterios', 'leyendas'].includes(t)) p *= 1.25; if (p > max) { max = p; mejor = i; } }
   return mejor;
+}
+/** Lecturas de las próximas noches para el aviso; coinciden con la portada de Hoy. */
+export function agenda(n) {
+  const temas = temasElegidos(Object.keys(TEMAS)), r = [];
+  for (let i = 0; i < n; i++) { const d = new Date(); d.setHours(12); d.setDate(d.getDate() + i); const f = dia(d), it = lecturaDelDia(temas, f, true); if (it) r.push({ f, id: it.id, t: it.t, d: (it.d || '').slice(0, 150) }); }
+  return r;
 }
 export function parecidas(it, n = 6) {
   const pal = new Set(llano(it.t + ' ' + it.d).split(/[^a-zñ]+/).filter(x => x.length > 5));

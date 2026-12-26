@@ -36,6 +36,9 @@ jobs:
         working-directory: cordel-recolector
         env:
           SALIDA: /tmp/salida
+          # Opcional: con este secreto se escriben tres relatos nuevos cada madrugada
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_MODELO: ${{ vars.GROQ_MODELO }}
         run: |
           npm install --no-audit --no-fund
           node recolectar.mjs

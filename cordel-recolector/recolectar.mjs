@@ -1,6 +1,7 @@
 /* Recolector de Cordel. Corre en GitHub Actions y deja en SALIDA:
    catalogo.json          lista de lecturas (título, resumen, tema, imagen, minutos)
-   textos/<id>.json       texto completo, solo de fuentes libres (Wikipedia CC BY-SA, Wikisource)
+   textos/<id>.json       texto completo, solo de fuentes libres (Wikipedia CC BY-SA, Wikisource),
+                          de la colección propia (selva/*.md) y de los relatos escritos con IA
    informe.json           qué entró, qué falló y por qué */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -8,6 +9,8 @@ import { createHash } from 'node:crypto';
 import { parseHTML } from 'linkedom';
 import { extraer, palabras, minutos, resumen, FOTO, VERSION_EXTRACTOR } from '../cordel/extractor.js';
 import { TEMAS, CUENTOS, PENSANTE, NOMBRES } from './fuentes.mjs';
+import { guardarColeccion } from './coleccion.mjs';
+import { relatos } from './relatos.mjs';
 
 const SALIDA = path.resolve(process.env.SALIDA || './salida');
 const POR_CATEGORIA = +process.env.POR_CATEGORIA || 10;   // en la primera pasada
@@ -78,10 +81,10 @@ async function texto(sitio, p) {
 }
 
 let previo = await leer('catalogo.json', { items: [] });
-if (previo.version !== VERSION) previo = { items: [] };
+if (previo.version !== VERSION) previo = { items: previo.items.filter(x => x.f === 'h') }; // los relatos ya escritos se conservan
 const mapa = new Map(previo.items.map(x => [x.id, x]));
 for (const [id, x] of mapa) { if (x.f === 'w' && RUIDO_TITULO.test(x.t)) mapa.delete(id); else if (NOMBRES[x.t]) x.t = NOMBRES[x.t]; }
-const primera = previo.items.length < 50;
+const primera = previo.items.filter(x => x.f === 'w').length < 50;
 await fs.mkdir(path.join(SALIDA, 'textos'), { recursive: true });
 
 const nombre = (sitio, t) => NOMBRES[t] || (sitio === 'wikisource' ? t.split('/').pop().replace(/\s*\((?!Más)[^)]*\)$/, '') : t.replace(/\s*\([^)]*\)$/, ''));
@@ -190,6 +193,8 @@ console.time('total');
 await wikipedia().catch(e => informe.wikipedia.errores.push('general: ' + e.stack));
 await wikisource().catch(e => informe.wikisource.errores.push('general: ' + e.stack));
 pensante();
+informe.coleccion = await guardarColeccion(mapa, HOY, SALIDA);
+informe.relatos = await relatos({ mapa, hoy: HOY, porDia: +process.env.RELATOS_POR_DIA || 3, leerTexto: async id => (await leer(`textos/${id}.json`, null))?.b, guardarTexto: (id, x) => escribir(`textos/${id}.json`, x) }).catch(e => ({ clave: true, nuevos: [], error: e.message }));
 
 // ¿las fotos responden y se pueden guardar sin conexión?
 for (const [n, re] of [['miniatura', /thumb\.wikimedia/], ['original', /upload\.wikimedia/]]) {
@@ -199,9 +204,9 @@ for (const [n, re] of [['miniatura', /thumb\.wikimedia/], ['original', /upload\.
 
 // el orden dentro del catálogo alterna temas para que cualquier recorte salga variado
 const items = [...mapa.values()].sort((a, b) => (b.n > a.n) - (b.n < a.n) || (b.v || 0) - (a.v || 0));
-if (items.length < 50) { console.error(JSON.stringify(informe, null, 1)); throw new Error('El catálogo salió casi vacío: no se publica.'); }
-await escribir('catalogo.json', { version: VERSION, generado: new Date().toISOString(), items });
-await fs.writeFile(path.join(SALIDA, 'informe.json'), JSON.stringify({ ...informe, total: items.length, porFuente: Object.fromEntries(['w', 's', 'e'].map(f => [f, items.filter(i => i.f === f).length])) }, null, 1));
+if (items.filter(x => x.f === 'w').length < 50) { console.error(JSON.stringify(informe, null, 1)); throw new Error('El catálogo salió casi vacío: no se publica.'); }
+await escribir('catalogo.json', { version: VERSION, generado: new Date().toISOString(), relatos: { clave: informe.relatos.clave, error: informe.relatos.error, fecha: HOY }, items });
+await fs.writeFile(path.join(SALIDA, 'informe.json'), JSON.stringify({ ...informe, total: items.length, porFuente: Object.fromEntries(['w', 's', 'e', 'a', 'h'].map(f => [f, items.filter(i => i.f === f).length])) }, null, 1));
 // textos que ya no están en el catálogo
 for (const f of await fs.readdir(path.join(SALIDA, 'textos'))) if (!mapa.has(f.replace('.json', ''))) await fs.unlink(path.join(SALIDA, 'textos', f));
 console.timeEnd('total');
