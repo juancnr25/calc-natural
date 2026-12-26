@@ -7,12 +7,13 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { parseHTML } from 'linkedom';
 import { extraer, palabras, minutos, resumen, recortar, limpiar, VERSION_EXTRACTOR } from '../cordel/extractor.js';
-import { TEMAS, CUENTOS, PENSANTE } from './fuentes.mjs';
+import { TEMAS, CUENTOS, PENSANTE, NOMBRES } from './fuentes.mjs';
 
 const SALIDA = path.resolve(process.env.SALIDA || './salida');
 const POR_CATEGORIA = +process.env.POR_CATEGORIA || 10;   // en la primera pasada
 const NUEVOS_POR_DIA = +process.env.NUEVOS_POR_DIA || 14; // en cada pasada diaria
-const TOPE = 1600, TOPE_PENSANTE = 900, FRAGMENTO = 170;
+const VERSION = 2; // al subirla, el catálogo se rehace desde cero
+const TOPE = 2400, TOPE_PENSANTE = 900, FRAGMENTO = 170;
 const AGENTE = 'CordelLector/1.0 (https://github.com/juancnr25/calc-natural; lector personal)';
 const HOY = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10); // fecha de Lima
 
@@ -20,7 +21,7 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
 const hash = s => createHash('sha1').update(s).digest('hex').slice(0, 10);
 const leer = async (f, d) => { try { return JSON.parse(await fs.readFile(path.join(SALIDA, f), 'utf8')); } catch { return d; } };
 const escribir = (f, x) => fs.writeFile(path.join(SALIDA, f), JSON.stringify(x));
-const informe = { fecha: HOY, wikipedia: { nuevos: 0, faltan: [], cortos: [], errores: [] }, wikisource: { nuevos: 0, faltan: [], cortos: [], errores: [] }, pensante: { nuevos: 0, paginas: 0, errores: [] } };
+const informe = { fecha: HOY, wikipedia: { nuevos: 0, hallados: [], faltan: [], cortos: [], errores: [] }, wikisource: { nuevos: 0, faltan: [], cortos: [], errores: [] }, pensante: { nuevos: 0, paginas: 0, errores: [] } };
 
 async function bajar(url, { intentos = 3, tipo = 'json' } = {}) {
   let ultimo;
@@ -34,18 +35,30 @@ async function bajar(url, { intentos = 3, tipo = 'json' } = {}) {
   }
   throw ultimo;
 }
-const api = (sitio, p) => bajar(`https://es.${sitio}.org/w/api.php?` + new URLSearchParams({ format: 'json', formatversion: '2', maxlag: '5', ...p }));
+async function api(sitio, p) {
+  for (let i = 0; ; i++) {
+    const j = await bajar(`https://es.${sitio}.org/w/api.php?` + new URLSearchParams({ format: 'json', formatversion: '2', maxlag: '5', ...p }));
+    if (!j.error) return j;
+    if (j.error.code !== 'maxlag' || i > 5) throw new Error(j.error.info || j.error.code);
+    await espera(5000 * (i + 1)); // los servidores piden esperar
+  }
+}
 
 /* ---------- Wikipedia y Wikisource ---------- */
-const RUIDO_TITULO = /^(Anexo|Portal|Plantilla|Categoría):|\((película|serie|telenovela|miniserie|álbum|canción|sencillo|banda|grupo|novela|videojuego|libro|manga|anime|episodio|programa|desambiguación|músic|cantante|futbolista|actor|actriz|cómic|personaje|cuento|franquicia|luchador)[^)]*\)|suicid|violaci|masacre/i;
+const RUIDO_TITULO = /^(Anexo|Portal|Plantilla|Categoría):|\((película|serie|telenovela|miniserie|álbum|canción|sencillo|banda|grupo|novela|videojuego|libro|manga|anime|episodio|programa|desambiguación|músic|cantante|futbolista|actor|actriz|cómic|personaje|cuento|franquicia|luchador)[^)]*\)|suicid|violaci|masacre|aokigahara|aborto|abuso ritual|adrenocromo|jenkem|niños de la guerra|primera intervención|^blondi$|yavin|hurtado|menstruaci|problema del mal/i;
 const RUIDO_DESC = /\b(película|serie de televisión|telenovela|videojuego|álbum|canción|sencillo|episodio|novela|historieta|banda|programa de televisión|página de desambiguación|libro|manga|anime|personaje de|luchador|futbolista|actriz|actor)\b/i;
 
 async function fichas(sitio, titulos) {
   const res = [], faltan = [];
   for (let i = 0; i < titulos.length; i += 50) {
-    const j = await api(sitio, { action: 'query', titles: titulos.slice(i, i + 50).join('|'), redirects: '1', prop: 'info|pageimages|pageprops|description|pageviews', piprop: 'thumbnail|name', pithumbsize: '960', pilimit: '50', pvipdays: '30', ppprop: 'disambiguation' });
-    for (const p of j.query?.pages || []) (p.missing || p.invalid || p.pageprops?.disambiguation !== undefined) ? faltan.push(p.title) : res.push(p);
-    await espera(250);
+    // la API reparte imágenes y visitas en varias entregas: se siguen todas y se juntan por página
+    const juntas = new Map(); let cont = {};
+    for (let v = 0; v < 12 && cont; v++) {
+      const j = await api(sitio, { action: 'query', titles: titulos.slice(i, i + 50).join('|'), redirects: '1', prop: 'info|pageimages|pageprops|description|pageviews', piprop: 'thumbnail|name', pithumbsize: '960', pilimit: '50', pvipdays: '30', ppprop: 'disambiguation', ...cont });
+      for (const p of j.query?.pages || []) { const a = juntas.get(p.title); juntas.set(p.title, a ? { ...a, ...p, pageviews: { ...a.pageviews, ...p.pageviews } } : p); }
+      cont = j.continue; await espera(200);
+    }
+    for (const p of juntas.values()) (p.missing || p.invalid || p.pageprops?.disambiguation !== undefined) ? faltan.push(p.title) : res.push(p);
   }
   return { res, faltan };
 }
@@ -62,10 +75,13 @@ async function texto(sitio, p) {
   return extraer(document.querySelector('.mw-parser-output') || document.body);
 }
 
-const previo = await leer('catalogo.json', { items: [], cursor: {} });
+let previo = await leer('catalogo.json', { items: [], cursor: {} });
+if (previo.version !== VERSION) previo = { items: [], cursor: {} };
 const mapa = new Map(previo.items.map(x => [x.id, x]));
 const primera = previo.items.length < 50;
 await fs.mkdir(path.join(SALIDA, 'textos'), { recursive: true });
+
+const nombre = (sitio, t) => NOMBRES[t] || (sitio === 'wikisource' ? t.split('/').pop().replace(/\s*\((?!Más)[^)]*\)$/, '') : t.replace(/\s*\([^)]*\)$/, ''));
 
 async function agregar(sitio, f, p, temas, autor, minPalabras) {
   const id = f + p.pageid, rep = sitio === 'wikipedia' ? informe.wikipedia : informe.wikisource, ant = mapa.get(id);
@@ -75,8 +91,8 @@ async function agregar(sitio, f, p, temas, autor, minPalabras) {
     const b = await texto(sitio, p); await espera(220);
     const n = palabras(b);
     if (n < minPalabras) { rep.cortos.push(`${p.title} (${n})`); mapa.delete(id); return false; }
-    const img = p.thumbnail?.source || '';
-    const it = { id, f, t: p.title.replace(/ \((Quiroga|Bécquer|Palma|Poe|Darío|Lugones|Pardo Bazán|cuentos?|leyenda|mitología|criatura mitológica|satélite|fantasma|folclore|deidad|muñec[ao]|perro|gorila|loro|árbol|planeta|máquina|radio|oveja|fotografía|Perú|Lima|mitología andina)\)$/i, ''), k: ant?.k || [...temas], d: resumen(b), u: `https://es.${sitio}.org/wiki/${encodeURIComponent(p.title.replace(/ /g, '_'))}`, m: minutos(n), v: vistas(p), n: ant?.n || HOY, rev: p.lastrevid, x: VERSION_EXTRACTOR };
+    const img = (p.thumbnail?.source || '').split('?')[0];
+    const it = { id, f, t: nombre(sitio, p.title), k: ant?.k || [...temas], d: resumen(b), u: `https://es.${sitio}.org/wiki/${encodeURIComponent(p.title.replace(/ /g, '_'))}`, m: minutos(n), v: vistas(p), n: ant?.n || HOY, rev: p.lastrevid, x: VERSION_EXTRACTOR };
     if (autor) it.a = autor;
     if (/^https:\/\/upload\.wikimedia\.org\//.test(img) && !/\.svg/i.test(img)) { it.i = img; it.if = p.pageimage; it.iw = p.thumbnail.width; it.ih = p.thumbnail.height; }
     mapa.set(id, it);
@@ -86,13 +102,24 @@ async function agregar(sitio, f, p, temas, autor, minPalabras) {
   } catch (e) { rep.errores.push(`${p.title}: ${e.message}`); return !!ant; }
 }
 
+const llano = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9ñ ]/g, ' ').replace(/\s+/g, ' ').trim();
+/** Un título que cambió de nombre: vale el primer resultado que contenga todas sus palabras. */
+async function parecido(t) {
+  const limpio = t.replace(/\([^)]*\)/g, '').trim(), pal = llano(limpio).split(' ').filter(x => x.length > 3); if (pal.length < 2) return null;
+  try {
+    const j = await api('wikipedia', { action: 'query', list: 'search', srsearch: `intitle:${pal.join(' intitle:')}`, srlimit: '5', srnamespace: '0' }); await espera(200);
+    const c = (j.query?.search || []).find(x => pal.every(w => llano(x.title).includes(w)) && !RUIDO_TITULO.test(x.title) && x.title.length < limpio.length + 26);
+    return c ? (await fichas('wikipedia', [c.title])).res[0] || null : null;
+  } catch { return null; }
+}
+
 async function wikipedia() {
   const enCategorias = new Map();
   for (const [tema, def] of Object.entries(TEMAS)) {
     const { res, faltan } = await fichas('wikipedia', [...new Set(def.articulos)]);
-    informe.wikipedia.faltan.push(...faltan.map(t => `${tema}: ${t}`));
-    for (const p of res) await agregar('wikipedia', 'w', p, [tema], '', 450);
-    for (const c of def.categorias) {
+    for (const t of faltan) { const x = await parecido(t); if (x && !res.some(p => p.pageid === x.pageid)) { res.push(x); informe.wikipedia.hallados.push(`${t} = ${x.title}`); } else if (!x) informe.wikipedia.faltan.push(`${tema}: ${t}`); }
+    for (const p of res) if (!RUIDO_TITULO.test(p.title)) await agregar('wikipedia', 'w', p, [tema], '', 200);
+    for (const c of [...def.categorias, ...(primera ? [] : def.diarias || [])]) {
       try {
         const ts = await deCategoria('wikipedia', c);
         if (!ts.length) { informe.wikipedia.faltan.push(`${tema}: Categoría:${c}`); continue; }
@@ -131,13 +158,12 @@ async function wikisource() {
       const ap = a.split(' ').pop();
       const j = await api('wikisource', { action: 'query', generator: 'search', gsrsearch: `intitle:"${t}" "${ap}"`, gsrlimit: '6', gsrnamespace: '0', prop: 'info' });
       await espera(200);
-      const llano = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9ñ ]/g, ' ').replace(/\s+/g, ' ').trim();
-      const nombre = s => llano(s.split('/').pop().replace(/\([^)]*\)/g, ''));
-      const c = (j.query?.pages || []).filter(p => nombre(p.title) === llano(t)).sort((x, y) => y.length - x.length)[0];
+      const pelado = s => llano(s.split('/').pop().replace(/\([^)]*\)/g, ''));
+      const c = (j.query?.pages || []).filter(p => pelado(p.title) === llano(t)).sort((x, y) => y.length - x.length)[0];
       if (!c) { informe.wikisource.faltan.push(`${t} (${a})`); continue; }
       if (vistos.has(c.pageid)) { const it = mapa.get('s' + c.pageid); if (it && !it.a) it.a = a; continue; }
       vistos.add(c.pageid);
-      const f = (await fichas('wikisource', [c.title])).res[0]; if (f) { await agregar('wikisource', 's', f, temasCuento(a), a, 500); const it = mapa.get('s' + f.pageid); if (it) it.t = it.t.split('/').pop(); }
+      const f = (await fichas('wikisource', [c.title])).res[0]; if (f) await agregar('wikisource', 's', f, temasCuento(a), a, 500);
     } catch (e) { informe.wikisource.errores.push(`${t}: ${e.message}`); }
   }
 }
@@ -170,6 +196,7 @@ function tarjetas(html) {
 }
 
 async function pensante() {
+  for (const [r, t, d, k] of PENSANTE.elegidos) { const u = `${PENSANTE.base}/${r}/`, id = 'e' + hash(u); if (!mapa.has(id)) { mapa.set(id, { id, f: 'e', t, k, d, u, n: HOY }); informe.pensante.nuevos++; } }
   let puede; try { puede = await reglas(); } catch (e) { informe.pensante.errores.push('robots.txt: ' + e.message + '. No se consulta el sitio.'); return; }
   previo.cursor ||= {};
   for (const [sec, tema] of Object.entries(PENSANTE.secciones)) {
@@ -202,7 +229,7 @@ await pensante().catch(e => informe.pensante.errores.push('general: ' + e.stack)
 // el orden dentro del catálogo alterna temas para que cualquier recorte salga variado
 const items = [...mapa.values()].sort((a, b) => (b.n > a.n) - (b.n < a.n) || (b.v || 0) - (a.v || 0));
 if (items.length < 50) { console.error(JSON.stringify(informe, null, 1)); throw new Error('El catálogo salió casi vacío: no se publica.'); }
-await escribir('catalogo.json', { version: 1, generado: new Date().toISOString(), cursor: previo.cursor, items });
+await escribir('catalogo.json', { version: VERSION, generado: new Date().toISOString(), cursor: previo.cursor, items });
 await fs.writeFile(path.join(SALIDA, 'informe.json'), JSON.stringify({ ...informe, total: items.length, porFuente: Object.fromEntries(['w', 's', 'e'].map(f => [f, items.filter(i => i.f === f).length])) }, null, 1));
 // textos que ya no están en el catálogo
 for (const f of await fs.readdir(path.join(SALIDA, 'textos'))) if (!mapa.has(f.replace('.json', ''))) await fs.unlink(path.join(SALIDA, 'textos', f));

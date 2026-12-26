@@ -4,7 +4,7 @@
 
    Bloques:  ['p', texto]  ['h', nivel, texto]  ['l', [textos], ordenada]  ['q', texto]  ['v', verso]  ['i', src, ancho, alto, pie, ficha]
    Dentro del texto, \u0002…\u0003 marca cursiva y \u0004…\u0005 negrita. */
-export const VERSION_EXTRACTOR = 4;
+export const VERSION_EXTRACTOR = 5;
 
 const FUERA = ['style', 'script', 'link', 'meta', 'table', 'audio', 'video', 'noscript', 'input', 'button',
   'sup.reference', '.reference', '.references', '.mw-references-wrap', '.reflist', '.listaref', '.mw-editsection', '.mw-cite-backlink',
@@ -25,11 +25,13 @@ const oculto = n => /display:\s*none/i.test(n.getAttribute?.('style') || '');
 function enLinea(nodo, verso) {
   let s = '';
   for (const n of nodo.childNodes) {
-    if (n.nodeType === 3) { s += n.textContent; continue; }
-    if (n.nodeType !== 1 || es(n, FUERA) || oculto(n)) continue;
+    if (n.nodeType === 3) { s += verso ? n.textContent.replace(/\s*\n\s*/g, ' ') : n.textContent; continue; }
+    if (n.nodeType !== 1 || es(n, FUERA)) continue;
+    if (oculto(n)) { const c = n.textContent.trim(); if (/^[A-ZÁÉÍÓÚÑ]$/.test(c)) s += c; continue; } // letra capital dibujada: el texto va oculto
     const t = n.tagName.toUpperCase();
     if (t === 'BR') { s += verso ? '\n' : ' '; continue; }
-    if (t === 'FIGURE' || t === 'IMG') continue;
+    if (t === 'IMG') { const c = (n.getAttribute('alt') || '').trim(); if (/^[A-ZÁÉÍÓÚÑ]$/.test(c)) s += c; continue; }
+    if (t === 'FIGURE') continue;
     if (es(n, '.mwe-math-element')) {
       const f = (n.querySelector('img')?.getAttribute('alt') || '').replace(/^\{\\displaystyle\s*/, '').replace(/\}$/, '').trim();
       s += f && f.length < 26 && !/\\/.test(f) ? f : ' [fórmula] '; continue;
@@ -49,7 +51,8 @@ export const sinMarcas = t => String(t).replace(/[\u0002-\u0005]/g, '');
 
 export function limpiar(t, verso) {
   let s = t.replace(/[\u200b\u200e\u200f\u2060\ufeff\u00ad]/g, '').replace(/\u00a0|\u202f/g, ' ')
-    .replace(/\[(cita requerida|¿?cuándo\??|¿?quién\??|¿?dónde\??|\d+|nota \d+|n\. \d+|[a-z])\]/gi, '');
+    .replace(/\[[\u0002-\u0005]*(cita requerida|¿?cu[aá]ndo\??|¿?qui[eé]n(es)?\??|¿?d[oó]nde\??|¿?cu[aá]l(es)?\??|¿?por qué\??|\d+|nota \d+|n\. \d+|[a-z])[\u0002-\u0005]*\]/gi, '')
+    .replace(/https?:\/\/[^\s)]+/g, '').replace(/\{\{\{\d+\}\}\}/g, '');
   s = verso ? s.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n') : s.replace(/\s+/g, ' ');
   return s.replace(/\(\s*[;,:]*\s*\)/g, '').replace(/\(\s*[;,]\s*/g, '(').replace(/ +([,.;:!?)\]»])/g, '$1').replace(/([(¿¡«]) +/g, '$1')
     .replace(/ {2,}/g, ' ').replace(/\u0002\s*\u0003|\u0004\s*\u0005/g, '').trim();
@@ -57,7 +60,7 @@ export function limpiar(t, verso) {
 
 function figura(n) {
   const img = n.querySelector('img'); if (!img) return null;
-  let src = img.getAttribute('src') || '';
+  let src = (img.getAttribute('src') || '').split('?')[0];
   if (src.startsWith('//')) src = 'https:' + src;
   if (!/^https:\/\/upload\.wikimedia\.org\//.test(src)) return null;
   const w = +img.getAttribute('width') || 0, h = +img.getAttribute('height') || 0;
@@ -112,9 +115,14 @@ export function extraer(raiz, { maxImagenes = 8 } = {}) {
     }
   };
   ver(raiz); soltar();
+  // un título antes de cualquier texto repite el nombre de la obra
+  while (out.length > 1 && (out[0][0] === 'h' || (out[0][0] === 'p' && gritado(out[0][1]) && sinMarcas(out[0][1]).length < 90))) out.shift();
+  if (out[0]?.[0] === 'p') out[0][1] = out[0][1].replace(/^([A-ZÑ])\1(?=[a-záéíóú])/, '$1');
   // títulos que quedaron sin contenido debajo
-  return out.filter((b, i) => b[0] !== 'h' || (out[i + 1] && !(out[i + 1][0] === 'h' && out[i + 1][1] <= b[1])));
+  return out.filter((b, i) => b[0] === 'p' ? !/^\[fórmula\]\W*$/.test(b[1]) : b[0] !== 'h' || (out[i + 1] && !(out[i + 1][0] === 'h' && out[i + 1][1] <= b[1])));
 }
+
+const gritado = t => { const s = sinMarcas(t); return s === s.toUpperCase() && /[A-ZÁÉÍÓÚÑ]{3}/.test(s); };
 
 export const textoDe = b => b[0] === 'l' ? b[1].join('. ') : b[0] === 'h' ? b[2] : b[0] === 'i' ? '' : b[1];
 export const palabras = bloques => bloques.reduce((n, b) => n + (sinMarcas(textoDe(b)).match(/\S+/g) || []).length, 0);
@@ -122,7 +130,7 @@ export const minutos = p => Math.max(1, Math.round(p / 210));
 
 /** Resumen corto para la portada: primeras frases del primer párrafo, sin paréntesis. */
 export function resumen(bloques, max = 230) {
-  const p = bloques.find(b => b[0] === 'p' && sinMarcas(b[1]).length > 60) || bloques.find(b => b[0] === 'p'); if (!p) return '';
+  const p = bloques.find(b => b[0] === 'p' && sinMarcas(b[1]).length > 60 && !gritado(b[1])) || bloques.find(b => b[0] === 'p'); if (!p) return '';
   let t = sinMarcas(p[1]); for (let i = 0; i < 3; i++) t = t.replace(/\s*\([^()]*\)/g, '');
   return recortar(limpiar(t), max);
 }
