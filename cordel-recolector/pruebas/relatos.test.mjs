@@ -49,10 +49,10 @@ test('la segunda revisión corrige, borra lo inventado y deja constancia', async
   const conEscena = bueno.replace('En 1929,', 'Bajo un cielo gris, un monje con capa de terciopelo abrió la puerta. En 1929,').replace('En 1939 ardieron', 'En 1939 el jardinero quemó');
   await conGroq(() => [200, conEscena], async (m, pide, revisa) => {
     const mapa = cat(), { inf, textos } = await correr(m, mapa, 1), t = JSON.stringify(Object.values(textos)[0].b); assert.equal(inf.nuevos.length, 1); assert.doesNotMatch(t, /terciopelo|jardinero/); assert.match(t, /Harry Price/); assert.match(t, /En 1939 ardió la casa/);
-    assert.equal(inf.correcciones[0].cambios.length, 2); assert.equal(revisa[0].reasoning_effort, 'medium');
-  }, j => { const l = j.messages[1].content.split('\n'), n = r => l.find(x => r.test(x)).split('.')[0]; return `${n(/terciopelo/)} | BORRAR\n${n(/jardinero/)} | En 1939 ardió la casa con sus 23 habitaciones.`; });
+    assert.equal(inf.correcciones[0].cambios.length, 2); assert.equal(revisa.length, 2); assert.equal(revisa[0].reasoning_effort, 'medium'); const vistas = revisa.map(r => r.messages[1].content.split('<relato>')[1].match(/^\d+(?=\.)/gm).map(Number)).flat(); assert.deepEqual(vistas, vistas.map((_, i) => i + 1), 'cada oración se revisa una vez');
+  }, j => { const l = j.messages[1].content.split('\n'), de = (r, x) => { const o = l.find(y => r.test(y)); return o ? [`${o.split('.')[0]} | ${x}`] : []; }; return [...de(/terciopelo/, 'BORRAR'), ...de(/jardinero/, 'En 1939 ardió la casa con sus 23 habitaciones.')].join('\n') || 'OK'; });
   await conGroq(() => [200, bueno], async m => { const { inf } = await correr(m, cat(), 1); assert.equal(inf.nuevos.length, 0); assert.match(inf.descartados[0], /resultado claro/); }, () => 'Me parece bien');
-  await conGroq(() => [200, bueno], async m => { const { inf } = await correr(m, cat(), 1); assert.equal(inf.nuevos.length, 0); assert.match(inf.descartados[0], /rechazó/); }, () => Array.from({ length: 20 }, (_, i) => `${i + 1} | BORRAR`).join('\n'));
+  await conGroq(() => [200, bueno], async m => { const { inf } = await correr(m, cat(), 1); assert.equal(inf.nuevos.length, 0); assert.match(inf.descartados[0], /rechazó/); }, () => Array.from({ length: 60 }, (_, i) => `${i + 1} | BORRAR`).join('\n'));
 });
 test('retira los relatos hechos con reglas anteriores', async () => {
   await conGroq(() => [200, bueno], async m => { const mapa = cat(); mapa.set('h9', { id: 'h9', f: 'h', t: 'Viejo', o: 'w9', n: '2026-12-27', k: ['ovnis'] }); const { inf } = await correr(m, mapa, 1); assert.deepEqual(inf.retirados, ['Viejo']); assert.ok(!mapa.has('h9')); assert.equal(inf.nuevos.length, 1); });
