@@ -107,6 +107,8 @@ h2.sub{font:600 26px/1.1 var(--got);padding:26px calc(var(--m) + var(--sar)) 8px
 .chips::-webkit-scrollbar{display:none}
 .chips.varias{flex-wrap:wrap;overflow:visible}
 .chip{flex:none;min-height:42px;padding:8px 14px;border:2px solid var(--linea);color:var(--humo);font-weight:500;font-size:14px}
+a.chip{display:inline-flex;align-items:center;color:var(--hueso)}
+.bloq a.chip{text-decoration:none}
 .chip[aria-pressed=true]{background:var(--papel);border-color:var(--papel);color:var(--tinta);font-weight:600}
 
 /* ---- lector ---- */

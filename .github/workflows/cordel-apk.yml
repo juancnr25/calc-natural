@@ -24,13 +24,13 @@ jobs:
 
       - name: Copiar la PWA y las lecturas de hoy dentro del APK
         run: |
-          mkdir -p app/src/main/assets
+          mkdir -p app/src/main/assets/datos
           cp -r ../cordel/. app/src/main/assets/
           rm -f app/src/main/assets/sw.js
           if git clone --depth 1 --branch cordel-datos "https://github.com/${{ github.repository }}.git" /tmp/datos; then
-            cp /tmp/datos/catalogo.json app/src/main/assets/datos/
+            cp -r /tmp/datos/catalogo.json /tmp/datos/textos app/src/main/assets/datos/
           fi
-          ls -laR app/src/main/assets | tail -80
+          ls -la app/src/main/assets app/src/main/assets/datos && ls app/src/main/assets/datos/textos | wc -l
 
       - name: Instalar Java 17
         uses: actions/setup-java@v4

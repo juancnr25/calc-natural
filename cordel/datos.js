@@ -9,6 +9,9 @@ const CDN = `https://cdn.jsdelivr.net/gh/${RAMA}@cordel-datos/`;
 export const FUENTES = { w: 'Wikipedia', s: 'Wikisource', e: 'El Pensante', r: 'Relato con IA' };
 
 export let items = [], porId = new Map(), generado = '';
+/** El APK trae todos los textos adentro: estas lecturas no necesitan señal. */
+export const incluidas = new Set();
+const APK = !!window.AndroidCordel;
 const plazo = ms => AbortSignal.timeout(ms);
 const json = async (u, ms = 12000) => { const r = await fetch(u, { signal: plazo(ms) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
 
@@ -17,9 +20,10 @@ export const item = id => porId.get(id) || S.extra[id];
 
 /** Muestra lo que haya en el equipo y luego busca novedades. avisar(true) si llegó un catálogo más nuevo. */
 export async function iniciar(avisar) {
+  if (APK) try { const c = await json('./datos/catalogo.json'); for (const i of c.items) if (i.f !== 'e') incluidas.add(i.id); usar(c); } catch { /* APK sin lecturas incluidas */ }
   const local = await db.leer('kv', 'catalogo');
-  if (local?.items?.length) usar(local);
-  else try { usar(await json('./datos/catalogo.json')); } catch { /* sin semilla: se espera a la red */ }
+  if (local?.items?.length && local.generado > generado) usar(local);
+  else if (!items.length) try { usar(await json('./datos/catalogo.json')); } catch { /* sin semilla: se espera a la red */ }
   const red = (async () => {
     for (const u of [CRUDO, CDN]) try {
       const c = await json(u + 'catalogo.json', 20000);
@@ -45,7 +49,7 @@ export async function texto(it, guardarlo = true) {
   let b;
   if (it.f !== 'r') {
     const orden = porId.has(it.id) ? [() => json(`${CDN}textos/${it.id}.json`).then(x => x.b), () => json(`${CRUDO}textos/${it.id}.json`).then(x => x.b), () => json(`./datos/textos/${it.id}.json`).then(x => x.b), () => enVivo(it)] : [() => enVivo(it)];
-    if (!navigator.onLine) orden.unshift(...orden.splice(-2, 1));
+    if (orden.length > 1 && (!navigator.onLine || incluidas.has(it.id))) orden.unshift(...orden.splice(-2, 1)); // primero lo que ya está en el equipo
     for (const f of orden) try { b = await f(); if (b?.length) break; } catch { /* siguiente origen */ }
   }
   if (!b?.length) throw new Error(navigator.onLine ? 'No se pudo traer el texto. Prueba de nuevo en un momento.' : 'Esta lectura no está en tu mochila y ahora no tienes conexión.');
