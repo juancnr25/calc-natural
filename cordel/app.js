@@ -9,7 +9,7 @@ import * as Nube from './sync.js';
 import * as Aviso from './aviso.js';
 import { tramos, textoFrase, pintarFrases } from './frases.js';
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.1.1';
 const $ = s => document.querySelector(s), vista = $('#vista'), hoja = $('#hoja');
 const APK = window.AndroidCordel, TODOS = Object.keys(TEMAS);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -393,7 +393,7 @@ const A = {
   compartirfrases: () => mandar(Object.values(S.frases).sort((a, b) => b.t - a.t).map(f => citar(f) + (f.n ? `\nNota: ${f.n}` : '')).join('\n\n')),
   avisar: async () => { const on = !S.aj.aviso.on; mandando = true; pintar(true); try { if (on) await Aviso.activar(); else await Aviso.quitar(); aviso(on ? `Te avisaré a las ${Aviso.horaDe(S.aj.aviso.min)}` : 'Ya no te avisaré'); } catch (e) { S.aj.aviso.on = false; guardar(); abrirHoja(`<h2>No se activó el aviso</h2><p>${esc(e.message)}</p><button class="bt" data-a="cerrarhoja">Entendido</button>`); } mandando = false; pintar(true); },
   probaraviso: async b => { b.disabled = true; try { await Aviso.probar(); aviso('Enviado. Debe llegar en unos segundos'); } catch (e) { aviso(e.message); } b.disabled = false; },
-  sugerir: () => { const p = 'sauce lupuna bufeo canoa tigre aguaje remo luna garza anzuelo camino piedra trueno farol cordel machete orilla selva hamaca lluvia candil paiche ceiba tambo quena brasa loro cedro nieve puente cuervo reloj'.split(' '), n = crypto.getRandomValues(new Uint32Array(6)); claveNube = [...n.slice(0, 5)].map(x => p[x % p.length]).join('-') + '-' + (100 + n[5] % 900); $('#cnube').value = claveNube; aviso('Anota esta clave y escríbela igual en tus otros equipos'); },
+  sugerir: () => { const p = 'sauce lupuna bufeo canoa tigre aguaje remo luna garza anzuelo camino piedra trueno farol cordel machete orilla selva hamaca lluvia candil paiche ceiba tambo quena brasa loro cedro nieve puente cuervo reloj'.split(' '), n = crypto.getRandomValues(new Uint32Array(6)); claveNube = [...n.slice(0, 5)].map(x => p.splice(x % p.length, 1)[0]).join('-') + '-' + (100 + n[5] % 900); $('#cnube').value = claveNube; aviso('Anota esta clave y escríbela igual en tus otros equipos'); },
   conectarnube: () => conectarNube(false), crearnube: () => { hoja.close(); conectarNube(true); }, sincronizar: async b => { b.disabled = true; b.textContent = 'Sincronizando…'; await sincronizar(true); pintar(true); const e = Nube.estado(); aviso(e?.err || 'Todo al día'); },
   soltarnube: () => abrirHoja('<h2>¿Desconectar este equipo?</h2><p>Lo que ya leíste se queda aquí. Los cambios nuevos dejarán de llegar a tus otros equipos.</p><div class="fil"><button class="bt lleno" data-a="soltarya">Desconectar</button><button class="bt" data-a="cerrarhoja">Seguir conectado</button></div>'), soltarya: () => { Nube.desconectar(); hoja.close(); pintar(true); },
   ajustes: hojaAjustes, cerrarhoja: () => hoja.close(),
