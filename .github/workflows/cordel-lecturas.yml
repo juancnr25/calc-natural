@@ -1,10 +1,10 @@
 name: Recolectar lecturas de Cordel
 
-# Cada madrugada (04:17 de Lima) busca lecturas nuevas y las publica en la rama cordel-datos.
+# Cada madrugada busca lecturas nuevas (se pide a las 00:17 de Lima porque GitHub suele empezar con horas de retraso) y las publica en la rama cordel-datos.
 # La app lee esa rama directamente: no hace falta volver a publicar la PWA.
 on:
   schedule:
-    - cron: '17 9 * * *'
+    - cron: '17 5 * * *'
   push:
     branches: [main]
     paths:

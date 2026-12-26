@@ -9,7 +9,7 @@ import * as Nube from './sync.js';
 import * as Aviso from './aviso.js';
 import { tramos, textoFrase, pintarFrases } from './frases.js';
 
-export const VERSION = '1.1.1';
+export const VERSION = '1.1.2';
 const $ = s => document.querySelector(s), vista = $('#vista'), hoja = $('#hoja');
 const APK = window.AndroidCordel, TODOS = Object.keys(TEMAS);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -231,7 +231,7 @@ async function abrirLectura(id, modo) {
 function creditos(it, rel) {
   const foto = it.if ? ` Imagen de portada: <a href="https://commons.wikimedia.org/wiki/File:${encodeURIComponent(it.if)}" target="_blank" rel="noopener">Wikimedia Commons</a>.` : '';
   const t = rel ? `Relato escrito con IA (${esc(rel.modelo)}) a partir del artículo <a href="${esc(it.u)}" target="_blank" rel="noopener">${esc(it.t)}</a> de Wikipedia, CC BY-SA 4.0. Puede tener errores: contrasta los datos con el original.`
-    : it.f === 'h' ? `Relato escrito con IA (${esc(it.mo)}) a partir del artículo <a href="${esc(it.u)}" target="_blank" rel="noopener">${esc(it.ot)}</a> de Wikipedia, CC BY-SA 4.0. Un programa comprobó que sus cifras y nombres estén en el original. Lo demás puede tener errores.`
+    : it.f === 'h' ? `Relato escrito con IA (${esc(it.mo)}) a partir del artículo <a href="${esc(it.u)}" target="_blank" rel="noopener">${esc(it.ot)}</a> de Wikipedia, CC BY-SA 4.0. Una segunda revisión comparó cada oración con el original y un programa comprobó cifras y nombres. Aun así puede tener errores.`
     : it.f === 'a' ? `${it.a ? `Escrito por ${esc(it.a)}` : 'Texto escrito con IA para Cordel'} a partir de estas fuentes. Las escenas de apertura son recreaciones. ${(it.fu || []).map(x => x.u ? `<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a>` : esc(x.t)).join('. ')}. <a href="${esc(it.u)}" target="_blank" rel="noopener">Ver o corregir este texto en GitHub</a>.`
     : it.f === 's' ? `${it.a ? `Obra de ${esc(it.a)}. ` : ''}Texto de <a href="${esc(it.u)}" target="_blank" rel="noopener">Wikisource</a>.` : `Texto de <a href="${esc(it.u)}" target="_blank" rel="noopener">Wikipedia</a>, escrito por sus colaboradores, con licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Se quitaron tablas, notas y referencias.`;
   return `<footer class="credito" id="final"><p>${t}${foto}</p><button class="bt" data-a="marcar">${S.leidos[it.id] ? 'Quitar de leídas' : 'Marcar como leída'}</button></footer>`;

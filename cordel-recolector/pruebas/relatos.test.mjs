@@ -12,10 +12,10 @@ const cat = () => new Map([
   ['w1', { id: 'w1', f: 'w', t: 'Rectoría de Borley', k: ['fantasmas'], d: 'Casa', u: 'https://es.wikipedia.org/wiki/B', m: 9, v: 900, i: 'https://thumb.wikimedia.org/x/960px-a.jpg', if: 'a.jpg', iw: 9, ih: 9 }],
   ['w2', { id: 'w2', f: 'w', t: 'Pulpo', k: ['animales'], d: '', u: 'x', m: 9, v: 100, i: 'x' }], ['w3', { id: 'w3', f: 'w', t: 'Sin foto', k: ['ovnis'], d: '', u: 'x', m: 9 }],
   ['w4', { id: 'w4', f: 'w', t: 'Marte', k: ['ciencia'], d: '', u: 'x', m: 9, v: 100, i: 'x' }], ['w5', { id: 'w5', f: 'w', t: 'Otro pulpo', k: ['animales'], d: '', u: 'x', m: 9, v: 100, i: 'x' }]]);
-async function conGroq(responde, f) {
-  const pide = []; const s = http.createServer((q, r) => { let c = ''; q.on('data', d => c += d); q.on('end', () => { const j = JSON.parse(c); pide.push(j); const [st, x, h] = responde(pide.length, j); r.writeHead(st, { 'content-type': 'application/json', ...h }); r.end(JSON.stringify(st === 200 ? { choices: [{ message: { content: x } }] } : { error: { message: x } })); }); });
+async function conGroq(responde, f, revision = () => 'OK') {
+  const pide = [], revisa = []; const s = http.createServer((q, r) => { let c = ''; q.on('data', d => c += d); q.on('end', () => { const j = JSON.parse(c); pide.push(j); const rev = /^Eres verificador/.test(j.messages[0].content); if (rev) pide.pop(), revisa.push(j); const [st, x, h] = rev ? [200, revision(j)] : responde(pide.length, j); r.writeHead(st, { 'content-type': 'application/json', ...h }); r.end(JSON.stringify(st === 200 ? { choices: [{ message: { content: x } }] } : { error: { message: x } })); }); });
   await new Promise(ok => s.listen(0, ok)); process.env.GROQ_URL = `http://localhost:${s.address().port}/`; process.env.GROQ_PAUSA = '0'; process.env.GROQ_API_KEY = 'prueba';
-  const m = await import('../relatos.mjs?' + s.address().port); try { await f(m, pide); } finally { s.close(); delete process.env.GROQ_API_KEY; }
+  const m = await import('../relatos.mjs?' + s.address().port); try { await f(m, pide, revisa); } finally { s.close(); delete process.env.GROQ_API_KEY; }
 }
 const correr = async (m, mapa, porDia = 3) => { const textos = {}; const inf = await m.relatos({ mapa, hoy: '2026-12-27', porDia, leerTexto: async () => fuente, guardarTexto: async (id, x) => { textos[id] = x; } }); return { inf, textos }; };
 
@@ -33,7 +33,7 @@ test('escribe tres relatos de temas distintos, con uno de noche, y no repite el 
   });
 });
 test('una cifra inventada obliga a reescribir y, si insiste, se descarta', async () => {
-  await conGroq(n => [200, n === 1 ? malo : bueno], async (m, pide) => { const { inf } = await correr(m, cat(), 1); assert.equal(inf.nuevos.length, 1); assert.equal(pide.length, 2); assert.match(pide[1].messages.at(-1).content, /1931/); });
+  await conGroq(n => [200, n === 1 ? malo : bueno], async (m, pide, revisa) => { const { inf } = await correr(m, cat(), 1); assert.equal(inf.nuevos.length, 1); assert.equal(pide.length, 2); assert.match(pide[1].messages.at(-1).content, /1931/); assert.match(revisa[0].messages[1].content, /corrígelos: 1931/); });
   await conGroq(() => [200, malo], async m => { const { inf } = await correr(m, cat(), 1); assert.equal(inf.nuevos.length, 0); assert.match(inf.descartados[0], /1931/); });
 });
 test('detecta nombres propios que no están en la fuente', async () => {
@@ -44,4 +44,19 @@ test('clave rechazada, límite del día y clave ausente', async () => {
   await conGroq(() => [429, 'TPD', { 'retry-after': '4000' }], async m => { assert.match((await correr(m, cat())).inf.error, /límite/); });
   await conGroq((n, j) => j.model === 'openai/gpt-oss-120b' ? [404, 'model not found'] : [200, bueno], async m => { const mapa = cat(); await correr(m, mapa, 1); assert.equal(mapa.get('h1').mo, 'openai/gpt-oss-20b'); });
   const m = await import('../relatos.mjs?sin'); assert.equal((await correr(m, cat())).inf.clave, false);
+});
+test('la segunda revisión corrige, borra lo inventado y deja constancia', async () => {
+  const conEscena = bueno.replace('En 1929,', 'Bajo un cielo gris, un monje con capa de terciopelo abrió la puerta. En 1929,').replace('En 1939 ardieron', 'En 1939 el jardinero quemó');
+  await conGroq(() => [200, conEscena], async (m, pide, revisa) => {
+    const mapa = cat(), { inf, textos } = await correr(m, mapa, 1), t = JSON.stringify(Object.values(textos)[0].b); assert.equal(inf.nuevos.length, 1); assert.doesNotMatch(t, /terciopelo|jardinero/); assert.match(t, /Harry Price/); assert.match(t, /En 1939 ardió la casa/);
+    assert.equal(inf.correcciones[0].cambios.length, 2); assert.equal(revisa[0].reasoning_effort, 'medium');
+  }, j => { const l = j.messages[1].content.split('\n'), n = r => l.find(x => r.test(x)).split('.')[0]; return `${n(/terciopelo/)} | BORRAR\n${n(/jardinero/)} | En 1939 ardió la casa con sus 23 habitaciones.`; });
+  await conGroq(() => [200, bueno], async m => { const { inf } = await correr(m, cat(), 1); assert.equal(inf.nuevos.length, 0); assert.match(inf.descartados[0], /resultado claro/); }, () => 'Me parece bien');
+  await conGroq(() => [200, bueno], async m => { const { inf } = await correr(m, cat(), 1); assert.equal(inf.nuevos.length, 0); assert.match(inf.descartados[0], /rechazó/); }, () => Array.from({ length: 20 }, (_, i) => `${i + 1} | BORRAR`).join('\n'));
+});
+test('retira los relatos hechos con reglas anteriores', async () => {
+  await conGroq(() => [200, bueno], async m => { const mapa = cat(); mapa.set('h9', { id: 'h9', f: 'h', t: 'Viejo', o: 'w9', n: '2026-12-27', k: ['ovnis'] }); const { inf } = await correr(m, mapa, 1); assert.deepEqual(inf.retirados, ['Viejo']); assert.ok(!mapa.has('h9')); assert.equal(inf.nuevos.length, 1); });
+});
+test('parte bien las oraciones con iniciales y citas', async () => {
+  const m = await import('../relatos.mjs?partir'); assert.deepEqual(m.numerar([['p', 'Lo escribió J. R. R. Tolkien en 1937. “Era tarde.” Después calló. ¿Y luego?']])[0].map(x => x.t), ['Lo escribió J. R. R. Tolkien en 1937.', '“Era tarde.”', 'Después calló.', '¿Y luego?']);
 });
