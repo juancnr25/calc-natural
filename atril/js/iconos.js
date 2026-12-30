@@ -1,6 +1,7 @@
 /* Trazos de 24×24. Heredan color y grosor desde CSS. */
 export const ICONOS = {
   cerrar: '<path d="M6 6l12 12M18 6L6 18"/>', atras: '<path d="M15 5l-7 7 7 7"/>', sig: '<path d="M9 5l7 7-7 7"/>', mas: '<path d="M12 5v14M5 12h14"/>', puntos: '<circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/>',
+  tema: '<circle cx="12" cy="12" r="8.500"/><path d="M12 3.500a8.500 8.500 0 000 17z" fill="currentColor"/>',
   play: '<path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke-linejoin="round"/>', editar: '<path d="M4 20l1-4.5L16.5 4a2 2 0 013 0l.5.5a2 2 0 010 3L8.500 19z"/><path d="M14.500 6l3.500 3.500"/>', ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', ayuda: '<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.600 2.600 0 115 .8c-.6 1.300-2.500 1.600-2.500 3.200M12 17v.2"/>',
   mano: '<path d="M8 12.500V6a1.500 1.500 0 013 0v5M11 11V4.500a1.500 1.500 0 013 0V11M14 11V6a1.500 1.500 0 013 0v8.500c0 3.500-2 6-5.500 6-2.800 0-4.200-1.300-5.400-3.500L4.300 13.500a1.500 1.500 0 012.600-1.500L8 13.500"/>',
   laser: '<path d="M4 20l8-8"/><circle cx="14.500" cy="9.500" r="2.200" fill="currentColor"/><path d="M14.500 3v2M21 9.500h-2M19.300 4.700l-1.400 1.400M19.300 14.300l-1.400-1.400M9.700 4.700l1.400 1.400"/>',

@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Atril: presenta PDF y PowerPoint",
+  "name": "Atril: presenta PDF, PowerPoint y HTML",
   "short_name": "Atril",
-  "description": "Presenta y edita PDF y PowerPoint con láser, foco, lupa, lápiz y control desde el celular",
+  "description": "Presenta PDF, PowerPoint y HTML con láser, foco, lupa, lápiz y control desde el celular",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -17,6 +17,6 @@
     { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "file_handlers": [
-    { "action": "./", "accept": { "application/pdf": [".pdf"], "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"] } }
+    { "action": "./", "accept": { "application/pdf": [".pdf"], "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"], "text/html": [".html", ".htm"], "application/zip": [".zip"] } }
   ]
 }

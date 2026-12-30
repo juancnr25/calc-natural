@@ -1,15 +1,15 @@
 /* Atril: presenta y edita PDF y PowerPoint en el iPad. Sube VERSION junto con CACHE en sw.js. */
-import { $, avisar, ocupar, el } from './util.js';
+import { $, avisar, ocupar, el, compartir, nombreLimpio } from './util.js';
 import * as alm from './almacen.js';
 import { biblioteca } from './biblioteca.js';
 import { presentar } from './escenario.js';
-export const VERSION = '1.0.2';
+export const VERSION = '1.1.0';
 let bib = null, abierto = null; const inicio = async k => { if (!bib) bib = biblioteca({ alPresentar: (k2, i) => escena(k2, i), alEditar: k2 => editor(k2), alExportar: exportar, alRecibir: recibirAqui }); await bib.cargar(k); };
 async function tomar(k) { if (abierto && abierto.r.id === k) return abierto; if (abierto) await soltar(); ocupar('Abriendo…'); try { abierto = await alm.abrir(k, bib?.pide); abierto.alFallar = () => avisar('No se pudo guardar el último cambio: falta espacio en el iPad.', { mal: true, ms: 7000 }); return abierto; } catch (e) { console.error(e); avisar(e.message, { mal: true, ms: 6000 }); return null; } finally { ocupar(); } }
 async function soltar() { const a = abierto; abierto = null; if (a) { await a.cerrar(); bib?.olvidar(a.r.id); } }
-async function escena(k, i) { const A = await tomar(k); if (!A) return; presentar(A, { desde: i, alSalir: async () => { await soltar(); inicio(k); }, alEditar: j => editor(k, j) }); }
+async function escena(k, i) { const A = await tomar(k); if (!A) return; bib?.callar(); presentar(A, { desde: i, alSalir: async () => { await soltar(); inicio(k); }, alEditar: j => editor(k, j) }); }
 async function editor(k, i) { const A = await tomar(k); if (!A) return; const { editar } = await import('./editor.js'); editar(A, { i: i ?? A.r.pag, alSalir: async () => { await soltar(); inicio(k); }, alPresentar: j => escena(k, j) }); }
-async function exportar(k) { const A = await tomar(k); if (!A) return; const { exportarDoc } = await import('./editor.js'); await exportarDoc(A, A.r.pag || 0); await soltar(); }
+async function exportar(k) { const A = await tomar(k); if (!A) return; if (A.r.tipo === 'html') { await compartir(A.bytes, nombreLimpio(A.r.nombre) + '.html', 'text/html'); await soltar(); return; } const { exportarDoc } = await import('./editor.js'); await exportarDoc(A, A.r.pag || 0); await soltar(); }
 async function recibirAqui() { const { pedirCodigo } = await import('./receptor.js'); const q = await pedirCodigo(); if (q) entrar(q); } async function entrar(q) { const { recibir } = await import('./receptor.js'); history.replaceState(null, '', location.pathname); recibir(q, () => inicio()); }
 async function guia() { try { if (localStorage.getItem('atril.guia')) return; if ((await alm.lista()).length) return; const b = new Uint8Array(await (await fetch('./ejemplo/guia.pptx')).arrayBuffer()); await alm.importar(b, 'Conoce Atril.pptx'); localStorage.setItem('atril.guia', '1'); } catch (e) { console.warn('guía', e); } }
 (async () => {
