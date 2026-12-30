@@ -76,7 +76,9 @@ body.soltar::after{content:"Suelta para abrir";position:fixed;inset:12px;border:
 body.presentando #app,body.editando #app{visibility:hidden}
 .escena{position:fixed;inset:0;background:#000;z-index:10;touch-action:none}
 .lienzo{position:absolute;inset:0;overflow:hidden;touch-action:none}
+.lienzo{transform-origin:0 0}
 .lienzo>canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;transform-origin:0 0}
+.lienzo>canvas[hidden]{display:none}
 .nitida{opacity:0}
 .capa{position:absolute;transform-origin:0 0;pointer-events:none}
 .capa canvas{position:absolute;left:0;top:0}
@@ -89,6 +91,7 @@ body.presentando #app,body.editando #app{visibility:hidden}
 .encima .barra .gr{pointer-events:auto}
 .tenue .barra{opacity:.42}
 .sinbarra .barra{opacity:0;pointer-events:none}
+.sinbarra .barra .gr{pointer-events:none}
 .barra [aria-pressed=true]{background:var(--luz);color:var(--tinta-luz)}
 .barra [data-h=laser]::after,.barra [data-h=lapiz]::after,.barra [data-h=marcador]::after{content:"";position:absolute;right:7px;bottom:6px;width:9px;height:9px;border-radius:50%;background:var(--punto);box-shadow:0 0 0 1.5px #000}
 .cuenta{min-width:74px;min-height:46px;padding:0 6px;font-stretch:88%;font-variant-numeric:tabular-nums;color:#c9ced4;font-size:16px;white-space:nowrap}
