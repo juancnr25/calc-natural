@@ -242,7 +242,7 @@ input[type=color]{width:46px;height:38px;border:0;background:none;padding:0}
 .tiempos b,.tiempos em{font-style:normal;font-variant-numeric:tabular-nums}
 .tiempos i{display:block;height:5px;background:var(--luz);margin-top:5px;min-width:2px}
 .sala{display:grid;grid-template-columns:200px 1fr;gap:20px}
-.sala .qr svg{width:200px;height:200px}
+.sala .qr svg{width:200px;height:200px;stroke:none}
 .sala ol{padding-left:18px;display:grid;gap:8px;font-size:15px}
 .sala code{font:inherit;color:#67e8f9;overflow-wrap:anywhere}
 .codigo{font-size:29px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.04em;margin:10px 0!important}
