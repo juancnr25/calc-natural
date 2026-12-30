@@ -1,5 +1,5 @@
 /* Atril sin conexión. Sube la versión en cada publicación junto con VERSION en js/app.js. */
-const CACHE = 'atril-v1.1.0';
+const CACHE = 'atril-v1.1.1';
 const N = ['', 'index.html', 'estilo.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'ejemplo/guia.pptx',
   ...['app', 'util', 'iconos', 'almacen', 'biblioteca', 'escenario', 'rejilla', 'editor', 'operaciones', 'pdfdoc', 'enlace', 'receptor', 'html', 'puente', 'pptx/xml', 'pptx/colores', 'pptx/formas', 'pptx/preset', 'pptx/texto', 'pptx/graficos', 'pptx/paquete', 'pptx/edicion', 'pptx/notas'].map(x => `js/${x}.js`),
   ...['fflate', 'pdf-lib', 'qrcode', 'pdfjs/pdf.min', 'pdfjs/pdf.worker.min'].map(x => `lib/${x}.js`), ...['openjpeg', 'jbig2', 'qcms_bg'].map(x => `lib/pdfjs/wasm/${x}.wasm`),
@@ -7,7 +7,7 @@ const N = ['', 'index.html', 'estilo.css', 'manifest.webmanifest', 'icon-192.png
   'fonts/archivo.woff2', ...['carlito', 'caladea'].flatMap(f => ['regular', 'bold', 'italic', 'bolditalic'].map(v => `fonts/${f}-${v}.woff2`))].map(x => './' + x);
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(N.map(a => new Request(a, { cache: 'reload' }))))));
 self.addEventListener('message', e => {
-  if (e.data === 'ya') return self.skipWaiting(); const m = e.data; if (m && m.t === 'traer') e.waitUntil((async () => { let o = null; try { const r = await fetch(m.u, { mode: 'cors', credentials: 'omit' }); if (r.ok) o = { b: new Uint8Array(await r.arrayBuffer()), tipo: r.headers.get('content-type') || '' }; } catch { /* sin permiso o sin señal */ } e.ports[0].postMessage(o); })());
+  if (e.data === 'ya') return self.skipWaiting(); const m = e.data; if (m && m.t === 'traer') e.waitUntil((async () => { let o = null; try { const r = await fetch(m.u, { mode: 'cors', credentials: 'omit' }); if (r.ok) o = { b: new Uint8Array(await r.arrayBuffer()), tipo: r.headers.get('content-type') || '', u: r.url }; } catch { /* sin permiso o sin señal */ } e.ports[0].postMessage(o); })());
 });
 
 /* Presentaciones HTML: salen de IndexedDB con el puente al inicio y una política que las aísla de tus otras apps y archivos. */

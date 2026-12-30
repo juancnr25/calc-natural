@@ -23,7 +23,8 @@ export class Sala {
     if (m.de === this.yo) return; if (m.t === 'soy') { const nuevo = !this.gente.has(m.de); this.gente.set(m.de, { rol: m.rol, t: Date.now() }); if (m.q || nuevo) this.enviar({ t: 'soy', rol: this.rol }); if (nuevo) { this.alGente?.(); if (this.rol !== 'escena' && m.rol === 'escena') this.enviar({ t: 'pide' }); } return; } if (m.t === 'adios') { if (this.gente.delete(m.de)) this.alGente?.(); return; }
     if (m.t === 'img') { let p = this.partes.get(m.k); if (!p || p.n !== m.n) this.partes.set(m.k, p = { n: m.n, l: [], c: 0 }); if (!p.l[m.i]) { p.l[m.i] = m.d; p.c++; } this.alParte?.(m.k, p.c, p.n); if (p.c === p.n) { this.partes.delete(m.k); this.alImagen?.(m.k, new Blob(p.l.map(deB64), { type: 'image/jpeg' })); } return; } this.alMensaje?.(m);
   }
-  async enviarBlob(k, b) { const u = new Uint8Array(await b.arrayBuffer()), T = 90000, n = Math.ceil(u.length / T); for (let i = 0; i < n; i++) { await this.enviar({ t: 'img', k, i, n, d: b64(u.subarray(i * T, (i + 1) * T)) }); while (this.ws?.bufferedAmount > 4e5) await new Promise(r => setTimeout(r, 40)); if (n > 3) await new Promise(r => setTimeout(r, 25)); } }
+  async enviarBlob(k, b, solo) { const u = new Uint8Array(await b.arrayBuffer()), T = 90000, n = Math.ceil(u.length / T); for (let i = 0; i < n; i++) { if (solo && !solo.includes(i)) continue; await this.enviar({ t: 'img', k, i, n, d: b64(u.subarray(i * T, (i + 1) * T)) }); while (this.ws?.bufferedAmount > 4e5) await new Promise(r => setTimeout(r, 40)); if (n > 3) await new Promise(r => setTimeout(r, 25)); } }
+  faltan(k) { const p = this.partes.get(k); return p ? Array.from({ length: p.n }, (_, i) => i).filter(i => !p.l[i]) : null; }
   cerrar() { this.enviar({ t: 'adios' }); this.vivo = false; clearInterval(this.lat); clearTimeout(this.tr); setTimeout(() => this.ws?.close(), 250); }
 }
 export async function dialogoSala(s) {
