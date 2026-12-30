@@ -35,6 +35,18 @@ Lecturas de misterio, fantasmas, leyendas y curiosidades, con lector propio, moc
 - Para publicar una versión nueva, sube `CACHE` en `cordel/sw.js` y `VERSION` en `cordel/app.js` al mismo número.
 - Las claves de IA se escriben dentro de la app y se quedan en el equipo. No subas claves: este repositorio es público.
 
+## Atril
+
+Presenta y edita PDF y PowerPoint desde el iPad, pensado para proyectar en charlas y difusiones.
+
+- **PWA:** carpeta `atril/`. Se abre en `https://juancnr25.github.io/calc-natural/atril/` e instala desde Safari o Chrome. Funciona sin internet y los archivos no salen del equipo.
+- **Presentar:** `js/escenario.js`. Láser, foco, lupa, lápiz, marcador, pizarra, zoom, pausa con cuenta regresiva, vista del orador y teclado o puntero Bluetooth.
+- **PowerPoint:** `js/pptx/` lee el `.pptx` y lo dibuja en canvas (temas, tablas, gráficos, SmartArt, EMF, video y animaciones por clic). `edicion.js` escribe los cambios en el XML original, así el archivo exportado sigue siendo editable en PowerPoint. No abre `.ppt` antiguos.
+- **PDF:** `js/pdfdoc.js` usa PDF.js para dibujar y pdf-lib para exportar. El original no se modifica; los objetos se agregan al exportar.
+- **Enlace con otro equipo:** `js/enlace.js` usa un canal de Supabase Realtime. Todo viaja cifrado con AES-GCM y una clave que sale del código de sala; no se crean tablas ni se guarda nada en el servidor.
+- **Guía de ejemplo:** `ejemplo/guia.pptx` se carga la primera vez que se abre la app.
+- Para publicar una versión nueva, sube `CACHE` en `atril/sw.js` y `VERSION` en `atril/js/app.js` al mismo número. Si agregas un archivo, súmalo a la lista de `sw.js`.
+
 ## Colita Robot
 
 La carpeta `colita-robot/` guarda el servidor de voz de Colita para la placa Waveshare ESP32-S3 y un simulador para probarla en el celular. Se instala en Termux con:

@@ -1,0 +1,11 @@
+/* Todas las láminas a la vista, con búsqueda por texto. */
+import { el, icono, hoja } from './util.js';
+export function elegirLamina(A, actual) {
+  const { doc } = A; let vivo = true; const textos = []; return hoja('Láminas', c => {
+    const cont = el('div.rej'), busca = el('input.campo', { type: 'search', placeholder: 'Buscar texto en las láminas', autocomplete: 'off', enterkeyhint: 'search' }); const cel = []; const ob = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { ob.unobserve(e.target); cola.push(e.target._i); sigue(); } }), { rootMargin: '200px' }); const cola = []; let ocup = false;
+    const sigue = async () => { if (ocup) return; ocup = true; while (cola.length && vivo) { const i = cola.shift(), k = cel[i].querySelector('canvas'), { w, h } = doc.tam(i); k.width = 400; k.height = Math.round(400 * h / w); await doc.pintar(k.getContext('2d'), i, { s: 400 / w }).catch(() => {}); } ocup = false; };
+    for (let i = 0; i < doc.n; i++) { const { w, h } = doc.tam(i); const b = el('button.lam' + (i === actual ? '.actual' : '') + (doc.oculta(i) ? '.oculta' : ''), { 'aria-label': 'Lámina ' + (i + 1), onclick: () => c(i) }, el('canvas', { style: { aspectRatio: `${w}/${h}` } }), el('span', {}, String(i + 1), doc.oculta(i) && icono('sinojo'))); b._i = i; cel.push(b); cont.append(b); ob.observe(b); }
+    const filtra = async () => { const q = quita(busca.value); let n = 0; for (let i = 0; i < doc.n; i++) { if (q && textos[i] === undefined) textos[i] = quita(await Promise.resolve(doc.textoDe(i)).catch(() => '')); const si = !q || textos[i].includes(q) || String(i + 1) === q; cel[i].hidden = !si; if (si) n++; } nada.hidden = !!n; }; const nada = el('p.humo', { hidden: true }, 'Ninguna lámina tiene ese texto.'); let t; busca.addEventListener('input', () => { clearTimeout(t); t = setTimeout(filtra, 220); }); busca.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const p = cel.find(x => !x.hidden); if (p) c(p._i); } }); setTimeout(() => cel[actual]?.scrollIntoView({ block: 'center' }), 60); return el('div.rejc', {}, busca, nada, cont);
+  }, { ancha: true, clase: 'laminas' }).finally(() => { vivo = false; });
+}
+const quita = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
