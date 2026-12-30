@@ -3,7 +3,7 @@ import { $, avisar, ocupar, el, compartir, nombreLimpio } from './util.js';
 import * as alm from './almacen.js';
 import { biblioteca } from './biblioteca.js';
 import { presentar } from './escenario.js';
-export const VERSION = '1.1.1';
+export const VERSION = '1.1.2';
 let bib = null, abierto = null; const inicio = async k => { if (!bib) bib = biblioteca({ alPresentar: (k2, i) => escena(k2, i), alEditar: k2 => editor(k2), alExportar: exportar, alRecibir: recibirAqui }); await bib.cargar(k); };
 async function tomar(k) { if (abierto && abierto.r.id === k) return abierto; if (abierto) await soltar(); ocupar('Abriendo…'); try { abierto = await alm.abrir(k, bib?.pide); abierto.alFallar = () => avisar('No se pudo guardar el último cambio: falta espacio en el iPad.', { mal: true, ms: 7000 }); return abierto; } catch (e) { console.error(e); avisar(e.message, { mal: true, ms: 6000 }); return null; } finally { ocupar(); } }
 async function soltar() { const a = abierto; abierto = null; if (a) { await a.cerrar(); bib?.olvidar(a.r.id); } }

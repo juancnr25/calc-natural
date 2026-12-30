@@ -1,5 +1,5 @@
 /* Atril sin conexión. Sube la versión en cada publicación junto con VERSION en js/app.js. */
-const CACHE = 'atril-v1.1.1';
+const CACHE = 'atril-v1.1.2';
 const N = ['', 'index.html', 'estilo.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'ejemplo/guia.pptx',
   ...['app', 'util', 'iconos', 'almacen', 'biblioteca', 'escenario', 'rejilla', 'editor', 'operaciones', 'pdfdoc', 'enlace', 'receptor', 'html', 'puente', 'pptx/xml', 'pptx/colores', 'pptx/formas', 'pptx/preset', 'pptx/texto', 'pptx/graficos', 'pptx/paquete', 'pptx/edicion', 'pptx/notas'].map(x => `js/${x}.js`),
   ...['fflate', 'pdf-lib', 'qrcode', 'pdfjs/pdf.min', 'pdfjs/pdf.worker.min'].map(x => `lib/${x}.js`), ...['openjpeg', 'jbig2', 'qcms_bg'].map(x => `lib/pdfjs/wasm/${x}.wasm`),
