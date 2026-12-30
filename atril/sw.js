@@ -1,7 +1,7 @@
 /* Atril sin conexión. Sube la versión en cada publicación junto con VERSION en js/app.js. */
-const CACHE = 'atril-v1.2.0';
+const CACHE = 'atril-v1.3.0';
 const N = ['', 'index.html', 'estilo.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'ejemplo/guia.pptx',
-  ...['app', 'util', 'iconos', 'almacen', 'biblioteca', 'escenario', 'rejilla', 'editor', 'operaciones', 'pdfdoc', 'enlace', 'receptor', 'html', 'puente', 'pptx/xml', 'pptx/colores', 'pptx/formas', 'pptx/preset', 'pptx/texto', 'pptx/graficos', 'pptx/paquete', 'pptx/edicion', 'pptx/notas'].map(x => `js/${x}.js`),
+  ...['app', 'util', 'iconos', 'almacen', 'biblioteca', 'escenario', 'rejilla', 'editor', 'operaciones', 'pdfdoc', 'enlace', 'receptor', 'html', 'puente', 'instalar', 'pptx/xml', 'pptx/colores', 'pptx/formas', 'pptx/preset', 'pptx/texto', 'pptx/graficos', 'pptx/paquete', 'pptx/edicion', 'pptx/notas'].map(x => `js/${x}.js`),
   ...['fflate', 'pdf-lib', 'qrcode', 'pdfjs/pdf.min', 'pdfjs/pdf.worker.min'].map(x => `lib/${x}.js`), ...['openjpeg', 'jbig2', 'qcms_bg'].map(x => `lib/pdfjs/wasm/${x}.wasm`),
   ...['FoxitDingbats', 'FoxitFixed', 'FoxitFixedBold', 'FoxitSerif', 'FoxitSerifBold', 'FoxitSerifItalic', 'FoxitSerifBoldItalic', 'FoxitSymbol'].map(x => `lib/pdfjs/standard_fonts/${x}.pfb`), ...['Regular', 'Bold', 'Italic', 'BoldItalic'].map(x => `lib/pdfjs/standard_fonts/LiberationSans-${x}.ttf`),
   'fonts/archivo.woff2', ...['carlito', 'caladea'].flatMap(f => ['regular', 'bold', 'italic', 'bolditalic'].map(v => `fonts/${f}-${v}.woff2`))].map(x => './' + x);
