@@ -128,6 +128,50 @@ public class RastroTest {
         malas = 3;
         try { tanda("alfombra con una imagen mala", ALFOMBRA, new double[][]{{0, 0, 0}, {0, 0, -0.6}}, ARRIBA, 1.6, 0.4, 0.03, 0.6); } finally { malas = 0; }
     }
+    /** Sigue un punto como lo hace la app: un cálculo por cada imagen que llega. Devuelve a cuánto queda de su lugar. */
+    private static double seguir(Escena e, double[] punto, double falla, double lejos, double[] camino, double margen, double menos, Random azar) {
+        double ang = (azar.nextDouble() - 0.5) * 0.9, inc = Math.toRadians(35 + 20 * azar.nextDouble()), lado = azar.nextBoolean() ? 1 : -1;
+        double[] o = Geo.v(punto[0] + lejos * Math.cos(inc) * Math.sin(ang), punto[1] + lejos * Math.sin(inc), punto[2] + lejos * Math.cos(inc) * Math.cos(ang));
+        Rastro.Vista ref = foto(e, o, punto, 0, punto, azar, 0, 0);
+        double[] ini = Geo.suma(o, Geo.por(Geo.resta(punto, o), 1 + falla)), va = ini;
+        Rastro.Juez juez = new Rastro.Juez();
+        List<Rastro.Vista> vs = new ArrayList<>();
+        for (double c : camino) {
+            double x = c * lado;
+            vs.add(foto(e, Geo.suma(o, Geo.v(x, 0.03 * azar.nextGaussian(), 0.03 * azar.nextGaussian())), Geo.suma(punto, Geo.v(x * 0.8, 0, 0)), 0, punto, azar, 0.002, 0.001));
+            Rastro.Ajuste a = Rastro.ajustar(ref, vs, ini, ARRIBA, menos, 0.35), r = a == null ? null : juez.oir(ini, margen, ref, vs, a);
+            if (r != null) va = r.p;
+        }
+        return Geo.dist(va, punto);
+    }
+    private static final double[] PASEO = {0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4}, SALTO = {0.3, 0.32};
+    private static final double[][] EN_EL_PISO = {{-0.6, 0, 0.3}, {0.9, 0, 0.2}, {-0.4, 0, 0.5}}, EN_EL_BORDE = {{0, 0.72, 0}, {0.46, 0.72, 0}, {0, 0.72, -0.1}, {0.46, 0.72, -0.15}};
+
+    /** Un punto bien puesto se queda en su sitio, aunque las tablas del piso se parezcan y la cámara salte de un lugar a otro. */
+    @Test public void noEchaAPerderUnPuntoBueno() {
+        for (double[] camino : new double[][]{PASEO, SALTO}) {
+            Random azar = new Random(31);
+            int N = 60, mal = 0;
+            double peor = 0;
+            for (int i = 0; i < 2 * N; i++) {
+                double falla = 0.005 * azar.nextGaussian();
+                double d = i < N ? seguir(FRIGOBAR, EN_EL_PISO[i % 3], falla, 1.5, camino, 0.019, 0.3, azar) : seguir(FRIGOBAR, EN_EL_BORDE[i % 4], falla, 0.9, camino, 0.013, 0.6, azar);
+                peor = Math.max(peor, d);
+                if (d > 0.03) mal++;
+            }
+            System.out.printf("puntos buenos, %s: se corren más de 3 cm %d de %d, peor %.0f mm%n", camino == PASEO ? "caminando" : "de un salto", mal, 2 * N, peor * 1000);
+            assertTrue("mal " + mal + ", peor " + peor, mal <= 1 && peor < 0.06);
+        }
+    }
+    /** El punto del borde que quedó 8 % más lejos vuelve a su sitio a medida que la persona camina. */
+    @Test public void corrigeCaminando() {
+        Random azar = new Random(32);
+        int N = 60, bien = 0;
+        for (int i = 0; i < N; i++) if (seguir(FRIGOBAR, EN_EL_BORDE[i % 4], 0.08, 0.9, PASEO, 0.049, 0.6, azar) < 0.03) bien++;
+        System.out.printf("borde 7 cm más atrás, caminando: quedan a menos de 3 cm %d de %d%n", bien, N);
+        assertTrue("bien " + bien, bien >= 0.85 * N);
+    }
+
     /** La mira estaba en el borde de la tapa y el punto cayó en el piso de atrás: vuelve a la tapa. */
     @Test public void rescataElPuntoQueCayoAlPiso() {
         Random azar = new Random(5);

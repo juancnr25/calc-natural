@@ -100,6 +100,7 @@ final class Motor implements GLSurfaceView.Renderer {
         Toma toma;               // imagen en la que se fijó; null si no está sobre algo que se vea
         double[] enToma;         // dónde estaba, respecto de esa cámara: derecha, abajo, adelante
         double margen0, menos, mas, base;
+        final Rastro.Juez juez = new Rastro.Juez();
     }
     private final List<Fijo> anclas = new ArrayList<>();
     private final List<Double> margenes = new ArrayList<>();
@@ -497,16 +498,18 @@ final class Motor implements GLSurfaceView.Renderer {
             for (Trabajo t : l) try { t.ajuste = Rastro.ajustar(t.ref, t.otras, t.p, t.n, t.punto.menos, t.punto.mas); } catch (RuntimeException x) { Log.w("ReglaAR", "ajuste", x); }
             ordenes.add(() -> {
                 corrigiendo = false;
-                for (Trabajo t : l) if (t.ajuste != null) aplicar(t.punto, t.p, t.ajuste);
+                for (Trabajo t : l) if (t.ajuste != null) aplicar(t);
             });
         });
     }
 
-    private void aplicar(Fijo a, double[] partida, Rastro.Ajuste j) {
+    private void aplicar(Trabajo t) {
+        Fijo a = t.punto;
+        Rastro.Ajuste j = t.ajuste;
         int i = anclas.indexOf(a);
         if (i < 0 || sellada || j.base < a.base * 0.9) return;
-        if (Geo.dist(partida, j.p) > 0.35 * Geo.dist(a.toma.ahora().o, partida) && (j.base < 0.1 || j.parecido < 0.85)) return; // un salto grande pide pruebas fuertes
-        Rastro.Ajuste q = Rastro.juntar(partida, a.margen0, j);
+        Rastro.Ajuste q = a.juez.oir(t.p, a.margen0, t.ref, t.otras, j);
+        if (q == null) return;
         double corre = Geo.dist(q.p, a.donde()), d = Geo.dist(a.toma.ahora().o, q.p);
         a.base = Math.max(a.base, j.base);
         margenes.set(i, Math.sqrt(0.003 * 0.003 + 4 * q.sigma * q.sigma + 0.003 * 0.003 * d * d));

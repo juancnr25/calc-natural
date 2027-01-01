@@ -187,14 +187,14 @@ def probar_correccion(w):
             emu.setPhysicalModel(pb.PhysicalModelValue(target=pb.PhysicalModelValue.POSITION, value=pb.ParameterValue(data=[x, 0, z])))
             emu.setPhysicalModel(pb.PhysicalModelValue(target=pb.PhysicalModelValue.ROTATION, value=pb.ParameterValue(data=[INC, 0, 0])))
             w(f'AndroidRegla.simular({x},0,{z},{INC},{falso})')
-            time.sleep(4)
+            time.sleep(3.6)
         ir(x0, z0)
         esperar(lambda: (w('__E') or {}).get('firme', 0) > 0.9, 10)
         antes = (w('__E') or {}).get('p')
         w("document.querySelector('#fijar').click()")
         time.sleep(0.6)
         captura(f'corrige-{len(res)}-a')
-        for dx in (-0.08, -0.16, -0.24, -0.32):
+        for dx in (-0.05, -0.1, -0.15, -0.2, -0.25, -0.3, -0.35):
             ir(x0 + dx, z0 + 0.1)
         captura(f'corrige-{len(res)}-b')
         c = w('__C') or []

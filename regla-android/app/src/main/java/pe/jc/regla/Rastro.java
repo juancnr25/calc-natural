@@ -94,18 +94,45 @@ final class Rastro {
     }
 
     /**
-     * Junta la posición de partida (con su margen) y la que dan las imágenes. Si se contradicen más de lo que ambos márgenes
-     * permiten, la de partida tomó otra superficie y manda lo que se ve.
+     * Decide qué hacer con los cálculos de un punto a medida que llegan. Si calzan con la posición de partida, las junta por
+     * sus márgenes. Si la contradicen, pide pruebas: tres lugares distintos y cálculos seguidos que coincidan, porque con pocas
+     * vistas las tablas de un piso se confunden entre sí y se echaría a perder un punto bien puesto.
      */
-    static Ajuste juntar(double[] partida, double margen, Ajuste a) {
-        double d = Geo.dist(partida, a.p), vp = margen * margen, va = a.sigma * a.sigma;
-        if (d * d > 9 * (vp + va)) return a;
-        Ajuste r = new Ajuste();
-        r.p = Geo.suma(Geo.por(partida, va / (vp + va)), Geo.por(a.p, vp / (vp + va)));
-        r.sigma = Math.sqrt(vp * va / (vp + va));
-        r.parecido = a.parecido;
-        r.base = a.base;
-        return r;
+    static final class Juez {
+        private Ajuste previo;
+        private int van;
+
+        /** Devuelve la posición corregida, o null si todavía no toca mover el punto. */
+        Ajuste oir(double[] partida, double margen, Vista ref, List<Vista> vistas, Ajuste a) {
+            double lejos = Geo.dist(ref.o, partida), d = Geo.dist(partida, a.p), s = 1.5 * a.sigma, vp = margen * margen, va = s * s;
+            if (previo != null && Geo.dist(previo.p, a.p) < 1e-9) return null; // las mismas imágenes: no es otra prueba
+            van = previo != null && Geo.dist(previo.p, a.p) < Math.max(0.02 * lejos, 3 * Math.hypot(previo.sigma, a.sigma)) ? van + 1 : 1;
+            previo = a;
+            Ajuste r = new Ajuste();
+            r.parecido = a.parecido;
+            r.base = a.base;
+            if (d * d > 9 * (vp + va)) {
+                if (a.base < 0.07 || van < (d > 0.2 * lejos ? 3 : 2) || lugares(ref, vistas, a.p) < 3) return null;
+                r.p = a.p;
+                r.sigma = s;
+            } else {
+                r.p = Geo.suma(Geo.por(partida, va / (vp + va)), Geo.por(a.p, vp / (vp + va)));
+                r.sigma = Math.sqrt(vp * va / (vp + va));
+            }
+            return r;
+        }
+    }
+
+    /** Desde cuántos lugares distintos, sin contar el de ref, se ve el punto. */
+    static int lugares(Vista ref, List<Vista> vistas, double[] p) {
+        List<Vista> l = new ArrayList<>();
+        l.add(ref);
+        for (Vista v : vistas) {
+            boolean otro = v != ref && v.ve(p, ORILLA);
+            for (Vista x : l) otro = otro && base(x, v, p) >= 0.02;
+            if (otro) l.add(v);
+        }
+        return l.size() - 1;
     }
 
     private static Ajuste buscar(Vista ref, List<Vista> otras, double[] c, double[] d0, double[] n, float[] modelo, double qa, double qb, double tramo) {
