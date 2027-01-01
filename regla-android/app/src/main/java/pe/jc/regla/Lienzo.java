@@ -127,6 +127,15 @@ final class Lienzo {
         capsula(x, y + a, x, y + b, 1, 0, color, 1.5f);
     }
 
+    /** Marca del imán: cuadro girado en una esquina, trazo a lo largo en un borde. dx, dy: desde el centro de la pantalla. */
+    void marcaIman(float dx, float dy, boolean esquina, float ux, float uy, int color) {
+        float x = ancho / 2 + dx, y = alto / 2 + dy, a = 11 * dp;
+        if (Math.hypot(dx, dy) > 6 * dp) capsula(ancho / 2, alto / 2, ancho / 2, alto / 2, 2, 0, BLANCO, 1.5f);
+        if (!esquina) { capsula(x - ux * 2 * a, y - uy * 2 * a, x + ux * 2 * a, y + uy * 2 * a, 1.2f, 0, color, 1.5f); return; }
+        float[][] v = {{x, y + a}, {x + a, y}, {x, y - a}, {x - a, y}};
+        for (int i = 0; i < 4; i++) capsula(v[i][0], v[i][1], v[(i + 1) % 4][0], v[(i + 1) % 4][1], 1.2f, 0, color, 1.5f);
+    }
+
     /** Anillo apoyado en la superficie; el arco encendido muestra cuán firme está la lectura. */
     void anillo(double[] c, double[] normal, double radio, double firmeza, int color) {
         double[] u = Geo.unidad(Math.abs(normal[1]) < 0.9 ? Geo.cruz(Geo.v(0, 1, 0), normal) : Geo.cruz(Geo.v(0, 0, 1), normal));

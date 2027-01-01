@@ -30,6 +30,10 @@
     <h2>Toca lo que vas a medir</h2>
     <div id="tablero"></div>
   </section>
+  <section id="sec-informes" hidden>
+    <div class="titulo"><h2>Informes <span id="n-informes"></span></h2><button class="texto" id="crear-informe">Crear informe</button></div>
+    <div id="informes"></div>
+  </section>
   <section id="sec-guardadas" hidden>
     <div class="titulo"><h2>Guardadas <span id="cuantas"></span></h2><button class="texto" id="exportar">Exportar CSV</button></div>
     <div id="lista"></div>
@@ -47,7 +51,7 @@
     <div id="cifra"><span id="cifra-n">0</span><span id="cifra-u"></span><span id="cifra-m"></span></div>
     <div id="detalle-vivo"></div>
   </div>
-  <div id="visor"><div id="sobre"><div id="mensaje" role="status"></div><button id="terminar" class="secundario" hidden></button></div></div>
+  <div id="visor"><button class="redondo" id="iman" aria-label="Imán a esquinas y bordes" hidden><svg><use href="#i-iman"/></svg></button><div id="sobre"><div id="mensaje" role="status"></div><button id="terminar" class="secundario" hidden></button></div></div>
   <div id="mandos">
     <div class="fila" id="fila-apuntar">
       <button class="redondo grande" id="deshacer" disabled aria-label="Deshacer el último punto"><svg><use href="#i-deshacer"/></svg></button>
@@ -78,6 +82,7 @@
   <dl id="f-tabla"></dl>
   <div class="apilados">
     <button class="principal" id="f-compartir">Compartir</button>
+    <button class="secundario" id="f-informe">Crear informe</button>
     <button class="secundario" id="f-cinta">Comparar con cinta métrica</button>
   </div>
 </div>
@@ -91,16 +96,70 @@
   <section>
     <div class="opcion col"><b>Unidad</b><div class="segmento" data-ajuste="unidad"><button data-v="auto">Automática</button><button data-v="m">m</button><button data-v="cm">cm</button><button data-v="pie">pies</button></div></div>
     <div class="opcion col"><b>Lectura</b><small>Más muestras dan un punto más firme y piden sostener el celular por más tiempo.</small><div class="segmento" data-ajuste="muestras"><button data-v="8">Rápida</button><button data-v="14">Normal</button><button data-v="28">Precisa</button></div></div>
-    <label class="opcion" id="op-volumen"><span><b>Fijar con los botones de volumen</b><small>Evita mover el celular al tocar la pantalla.</small></span><input type="checkbox" class="llave" data-ajuste="volumen"></label>
+    <label class="opcion solo-apk"><span><b>Imán</b><small>La mira se pega a la esquina o al borde más cercano.</small></span><input type="checkbox" class="llave" data-ajuste="iman"></label>
+    <label class="opcion solo-apk"><span><b>Lupa</b><small>Muestra ampliado lo que está bajo la mira.</small></span><input type="checkbox" class="llave" data-ajuste="lupa"></label>
+    <label class="opcion solo-apk"><span><b>Fijar con los botones de volumen</b><small>Evita mover el celular al tocar la pantalla.</small></span><input type="checkbox" class="llave" data-ajuste="volumen"></label>
     <label class="opcion"><span><b>Foto al guardar</b><small>Adjunta la imagen con las medidas encima.</small></span><input type="checkbox" class="llave" data-ajuste="fotoAlGuardar"></label>
     <label class="opcion"><span><b>Vibración</b><small>Al fijar puntos, tocar botones y escribir.</small></span><input type="checkbox" class="llave" data-ajuste="vibrar"></label>
     <label class="opcion" id="op-girar"><span><b>Voltear la foto</b><small>Actívalo si la foto sale de cabeza en este navegador.</small></span><input type="checkbox" class="llave" data-ajuste="girarFoto"></label>
+  </section>
+  <section>
+    <h2>Informes</h2>
+    <div class="opcion"><span><b>Redacción con IA</b><small id="ia-estado"></small></span><button class="texto" id="ia-abrir"></button></div>
   </section>
   <section>
     <h2>Calibración con cinta métrica</h2>
     <div id="cal"></div>
   </section>
   <p id="version"></p>
+</div>
+
+<!-- Informe: datos -->
+<div id="informe" class="pantalla" hidden>
+  <header class="barra">
+    <button class="redondo" data-volver aria-label="Volver"><svg><use href="#i-atras"/></svg></button>
+    <h1>Informe</h1><button class="texto" id="i-borrar">Eliminar</button>
+  </header>
+  <form id="form-informe">
+    <div class="segmento" id="i-tipo" role="group" aria-label="Tipo de informe"></div>
+    <h2>Mediciones <span id="i-cuantas"></span></h2>
+    <div id="i-items"></div>
+    <label class="campo"><span>Notas</span><textarea id="i-notas" rows="5" placeholder="Qué mediste, para qué y qué observaste. Si aplica una norma, escríbela aquí."></textarea></label>
+    <label class="campo"><span>Lugar</span><input id="i-lugar" type="text" maxlength="120" autocomplete="off"></label>
+    <label class="campo"><span>Elaborado por</span><input id="i-autor" type="text" maxlength="80" autocomplete="off"></label>
+    <label class="campo"><span>Cargo</span><input id="i-cargo" type="text" maxlength="80" autocomplete="off"></label>
+    <label class="campo"><span>Empresa</span><input id="i-empresa" type="text" maxlength="80" autocomplete="off"></label>
+    <div class="apilados">
+      <button class="principal">Redactar con IA</button>
+      <button type="button" class="secundario" id="i-sin">Armar sin IA</button>
+      <button type="button" class="secundario" id="i-ver" hidden>Ver el texto actual</button>
+    </div>
+    <p class="nota" id="i-aviso-ia"></p>
+    <button type="button" class="texto suelto" id="i-config">Configurar la IA</button>
+  </form>
+</div>
+
+<!-- Informe: redacción -->
+<div id="redaccion" class="pantalla" hidden>
+  <header class="barra">
+    <button class="redondo" data-volver aria-label="Volver a los datos"><svg><use href="#i-atras"/></svg></button>
+    <h1>Redacción</h1><span></span>
+  </header>
+  <div id="r-aviso" role="status"></div>
+  <label class="campo"><span>Título</span><textarea data-sec="titulo" rows="1"></textarea></label>
+  <label class="campo"><span>Objetivo</span><textarea data-sec="objetivo" rows="2"></textarea></label>
+  <label class="campo"><span>Resultados</span><textarea data-sec="resultados" rows="3"></textarea></label>
+  <label class="campo"><span>Conclusiones</span><textarea data-sec="conclusiones" rows="2"></textarea></label>
+  <label class="campo"><span>Recomendaciones</span><textarea data-sec="recomendaciones" rows="2"></textarea></label>
+  <form id="form-cambio">
+    <label class="campo"><span>Pedir un cambio a la IA</span><textarea id="r-cambio" rows="2" placeholder="Por ejemplo: hazlo más corto, o explica por qué se midió el portón"></textarea></label>
+    <button class="secundario">Aplicar cambio</button>
+  </form>
+  <p class="nota">El archivo lleva además la tabla de mediciones, el método, los croquis y las fotos.</p>
+  <div class="apilados">
+    <button class="principal" id="r-pdf">Crear PDF</button>
+    <button class="secundario" id="r-docx">Crear Word</button>
+  </div>
 </div>
 
 <!-- Hojas -->
@@ -120,6 +179,34 @@
   <button type="button" class="secundario" data-cerrar>Cancelar</button>
 </form></div>
 
+<div class="velo" id="h-ia" hidden><form class="hoja" id="form-ia">
+  <h2>Redacción con IA</h2>
+  <div class="segmento" id="ia-prov" role="group" aria-label="Proveedor"></div>
+  <label class="campo"><span>Clave</span><input id="ia-clave" type="password" autocomplete="off" spellcheck="false"></label>
+  <p id="ia-enlace"></p>
+  <p id="ia-nota"></p>
+  <label class="campo"><span>Modelo</span><select id="ia-modelo"></select></label>
+  <label class="campo" id="ia-otro" hidden><span>Nombre del modelo</span><input type="text" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+  <p class="error" id="ia-error" hidden></p>
+  <button class="principal" id="ia-guardar">Guardar y probar</button>
+  <button type="button" class="secundario" data-cerrar>Cancelar</button>
+</form></div>
+<div class="velo" id="h-espera" data-fija hidden><div class="hoja">
+  <h2 id="e-titulo"></h2>
+  <div id="e-barra"></div>
+  <p id="e-texto" role="status"></p>
+  <div id="e-botones" class="apilados"><button class="principal" id="e-otra">Intentar otra vez</button><button class="secundario" id="e-sin">Armar sin IA</button><button class="secundario" id="e-config">Configurar la IA</button></div>
+  <button class="secundario" id="e-cancelar" data-cerrar>Cancelar</button>
+</div></div>
+<div class="velo" id="h-archivo" hidden><div class="hoja">
+  <h2>Informe listo</h2>
+  <p id="a-texto"></p>
+  <p class="error" id="a-aviso" hidden></p>
+  <button class="principal" id="a-compartir">Compartir</button>
+  <button class="secundario" id="a-abrir">Abrir</button>
+  <button class="secundario" data-cerrar>Cerrar</button>
+</div></div>
+
 <div id="brindis" role="status"></div>
 
 <svg hidden>
@@ -127,6 +214,8 @@
   <symbol id="i-abajo" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
   <symbol id="i-mas" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
   <symbol id="i-deshacer" viewBox="0 0 24 24"><path d="M9 13L4 8l5-5M4 8h10a6 6 0 010 12H9"/></symbol>
+  <symbol id="i-iman" viewBox="0 0 24 24"><path d="M5 4v8a7 7 0 0014 0V4h-5v8a2 2 0 01-4 0V4zM5 8h5M14 8h5"/></symbol>
+  <symbol id="i-informe" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h5"/></symbol>
   <symbol id="i-camara" viewBox="0 0 24 24"><path d="M3.500 8h4L9 5h6l1.500 3h4v11h-17z"/><circle cx="12" cy="13" r="3.500"/></symbol>
   <symbol id="i-linterna" viewBox="0 0 24 24"><path d="M7 3h10v4l-3 4v10h-4V11L7 7zM12 14v2"/></symbol>
   <symbol id="i-ajustes" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/></symbol>

@@ -1,10 +1,11 @@
 import { FIGURAS, LINEALES, textoLongitud, textoArea, junta, calibrar, margenArea } from './geometria.js';
 import { croquis } from './croquis.js';
-import { Mediciones, leerAjustes, guardarAjustes } from './almacen.js';
+import { Mediciones, Informes, leerAjustes, guardarAjustes } from './almacen.js';
 import { motorNativo } from './motor-nativo.js';
 import { motorXR } from './motor-xr.js';
+import { informes } from './informe.js';
 
-export const VERSION = '3.0';
+export const VERSION = '3.1';
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -50,24 +51,27 @@ function cerrarUltima() {
 function volver() { if (motor.nativo) cerrarUltima(); else if (capas.length) history.back(); }
 window.addEventListener('popstate', (e) => { const n = e.state?.n || 0; while (capas.length > n) cerrarUltima(); });
 function volverAlInicio() { if (motor.nativo) while (capas.length) cerrarUltima(); else if (capas.length) history.go(-capas.length); }
+/** Cierra la capa de arriba y sigue cuando ya cerró: en el navegador, volver tarda un instante. */
+function volverY(f) { const c = capas.at(-1), g = c.alCerrar; c.alCerrar = () => { g?.(); setTimeout(f); }; volver(); }
 const arriba = () => capas.at(-1)?.id;
 
 let relojBrindis;
 function brindis(texto, accion, alHacer, alVencer) {
   const b = $('#brindis');
   clearTimeout(relojBrindis);
+  document.documentElement.style.setProperty('--sobre', $('#sobre').offsetHeight + 'px');
   b.vencer?.(); // el anterior ya no se puede deshacer
   b.innerHTML = `<span>${esc(texto)}</span>${accion ? `<button>${esc(accion)}</button>` : ''}`;
   b.vencer = alVencer;
   const fin = () => { b.classList.remove('ver'); const v = b.vencer; b.vencer = null; v?.(); };
   if (accion) b.querySelector('button').onclick = () => { b.vencer = null; clearTimeout(relojBrindis); b.classList.remove('ver'); alHacer(); };
   b.classList.add('ver');
-  relojBrindis = setTimeout(fin, accion ? 5500 : 2800);
+  relojBrindis = setTimeout(fin, accion ? 5500 : Math.max(2800, texto.length * 65));
 }
 
 const vibrar = (t) => { if (aj.vibrar) motor.vibrar(t); };
-document.addEventListener('pointerdown', (e) => { if (e.target.closest('button, .llave') && !e.target.closest('#fijar')) vibrar('tecla'); });
-document.addEventListener('input', (e) => { if (e.target.matches('input[type=text]')) vibrar('tecla'); });
+document.addEventListener('pointerdown', (e) => { if (e.target.closest('button, select, .llave, .elegir label') && !e.target.closest('#fijar')) vibrar('tecla'); });
+document.addEventListener('input', (e) => { if (e.target.matches('textarea, input[type=text], input[type=password]')) vibrar('tecla'); });
 
 /* ---------- Inicio ---------- */
 const fecha = (t) => new Date(t).toLocaleString('es-PE', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -86,6 +90,7 @@ async function pintarInicio() {
     const ej = { figura: 'rectangulo', total: 10.6, area: 6.72, lados: [3.2, 2.1, 3.2, 2.1], verts: [[0, 0, 0], [3.2, 0, 0], [3.2, 0, -2.1], [0, 0, -2.1]] };
     $('#ultima').innerHTML = croquis(ej, { ancho: 393, alto: 236, unidad: aj.unidad }) + '<p>Apunta con la cámara, fija los puntos y guarda. Tu última medición queda aquí, acotada como en este ejemplo.</p>';
   }
+  informe.pintarLista(lista.length > 0);
   $('#sec-guardadas').hidden = !lista.length;
   $('#cuantas').textContent = lista.length || '';
   $('#lista').innerHTML = lista.map((m) => `<button class="item" data-id="${m.id}"><span class="mini">${mini(m)}</span><div class="que"><b>${esc(m.nombre)}</b><small>${fecha(m.fecha)}</small></div><strong>${junta(principal(m))}</strong></button>`).join('');
@@ -93,7 +98,7 @@ async function pintarInicio() {
 $('#inicio').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) verFicha(b.dataset.id); });
 tablero($('#tablero'), (f) => medirCon(f));
 $$('[data-volver], [data-cerrar]').forEach((b) => b.addEventListener('click', volver));
-$$('.velo').forEach((v) => v.addEventListener('click', (e) => { if (e.target === v) volver(); }));
+$$('.velo:not([data-fija])').forEach((v) => v.addEventListener('click', (e) => { if (e.target === v) volver(); }));
 
 function avisoFijo(titulo, texto, boton, alTocar) {
   const c = $('#soporte');
@@ -144,10 +149,12 @@ function medirCon(f) {
   });
   pintarMedir();
   motor.ajustes(aj, cal);
+  motor.ayudas(aj);
+  $('#iman').hidden = !motor.nativo; $('#iman').setAttribute('aria-pressed', aj.iman);
   ponerVisor();
   motor.iniciar(f);
 }
-function ponerVisor() { const r = $('#visor').getBoundingClientRect(); document.documentElement.style.setProperty('--visor-y', r.y + 'px'); motor.visor(r); }
+function ponerVisor() { const r = $('#visor').getBoundingClientRect(); document.documentElement.style.setProperty('--visor-b', innerHeight - r.bottom + 'px'); motor.visor(r); }
 new ResizeObserver(() => { if (!$('#medir').hidden) ponerVisor(); }).observe($('#visor'));
 
 const partes = (t) => (t.u === '"' ? [t.n + t.u, ''] : [t.n, t.u]); // las pulgadas van pegadas a la cifra
@@ -223,6 +230,11 @@ $('#fijar').onclick = () => { if (!medida) motor.fijar(); };
 $('#deshacer').onclick = $('#deshacer2').onclick = () => motor.deshacer();
 $('#terminar').onclick = () => { if (medida) otraVez(); else motor.terminar(); };
 $('#foto').onclick = $('#foto2').onclick = () => pedirFoto();
+$('#iman').onclick = () => {
+  aj.iman = !aj.iman; guardarAjustes(aj); motor.ayudas(aj);
+  $('#iman').setAttribute('aria-pressed', aj.iman);
+  brindis(aj.iman ? 'Imán encendido: la mira se pega a esquinas y bordes' : 'Imán apagado: el punto va donde está la mira');
+};
 $('#linterna').onclick = () => motor.linterna(!E.linterna);
 $('#cambiar').onclick = () => { $$('#tablero2 .figura').forEach((b) => b.setAttribute('aria-pressed', b.dataset.figura === figura)); abrir('h-figura'); };
 tablero($('#tablero2'), (f) => {
@@ -315,8 +327,15 @@ $('#f-borrar').onclick = async () => {
   const m = F;
   await Mediciones.borrar(m.id);
   volver();
-  brindis('Eliminada: ' + m.nombre, 'Deshacer', async () => { await Mediciones.guardar(m); pintarInicio(); }, () => { if (m.foto) motor.borrarFoto(m.foto); });
+  brindis('Eliminada: ' + m.nombre, 'Deshacer', async () => { await Mediciones.guardar(m); pintarInicio(); }, () => liberarFoto(m.foto));
 };
+$('#f-informe').onclick = () => informe.abrirInforme(null, F);
+/** Borra la foto si ya no la usa ninguna medición ni ningún informe. */
+async function liberarFoto(f) {
+  if (!f) return;
+  const [a, b] = await Promise.all([Mediciones.todas(), Informes.todas()]);
+  if (typeof f !== 'string' || !a.concat(...b.map((i) => i.items.map((x) => x.m))).some((m) => m.foto === f)) motor.borrarFoto(f);
+}
 function resumen(m) {
   const l = [`${m.nombre}: ${junta(principal(m))} (${margen(m)})`];
   if (!esLineal(m.figura)) l.push(`Lados: ${m.lados.map(L).join(', ')}`, `Perímetro: ${L(m.total)}`);
@@ -362,11 +381,11 @@ $('#cal').onclick = (e) => {
 };
 
 /* ---------- Ajustes ---------- */
-$('[data-ir=ajustes]').onclick = () => { pintarAjustes(); pintarCal(); abrir('ajustes', () => pintarInicio()); $('#ajustes').scrollTop = 0; };
+$('[data-ir=ajustes]').onclick = () => { pintarAjustes(); pintarCal(); informe.pintarFila(); abrir('ajustes', () => pintarInicio()); $('#ajustes').scrollTop = 0; };
 function pintarAjustes() {
   $$('.segmento[data-ajuste] button').forEach((b) => b.setAttribute('aria-pressed', String(aj[b.parentNode.dataset.ajuste]) === b.dataset.v));
   $$('.llave').forEach((c) => { c.checked = aj[c.dataset.ajuste]; });
-  $('#op-volumen').hidden = !motor.nativo;
+  $$('.solo-apk').forEach((o) => { o.hidden = !motor.nativo; });
   $('#op-girar').hidden = motor.nativo;
   $('#version').textContent = `Regla AR ${motor.version || VERSION}, ${motor.nativo ? 'motor ARCore' : 'motor WebXR'}`;
 }
@@ -407,7 +426,8 @@ window.Regla = {
   atras() { return cerrarUltima(); },
   pieDeFoto,
   nativo(tipo, d = {}) {
-    if (tipo === 'bordes') { const s = document.documentElement.style; s.setProperty('--arriba', pxs(d.arriba)); s.setProperty('--abajo', pxs(d.abajo)); s.setProperty('--teclado', pxs(d.teclado)); return; }
+    if (tipo === 'bordes') { const s = document.documentElement.style; s.setProperty('--arriba', pxs(d.arriba)); s.setProperty('--abajo', pxs(d.abajo)); s.setProperty('--teclado', pxs(d.teclado)); if (d.teclado > 0) document.activeElement?.scrollIntoView?.({ block: 'nearest' }); return; }
+    if (tipo === 'sin_app') { brindis('No hay una app que abra este archivo. Instala un lector o compártelo'); return; }
     if (tipo === 'abrir') { if (!FIGURAS[d.figura]) return; while (capas.length && arriba() !== 'medir') cerrarUltima(); if (arriba() === 'medir') { figura = d.figura; medida = null; E = { ...E, k: 0 }; motor.figura(figura); pintarMedir(); } else medirCon(d.figura); return; }
     if (tipo === 'foto') {
       if (d.error) { brindis('No se pudo sacar la foto'); esperaFoto?.(); return; }
@@ -424,6 +444,7 @@ window.Regla = {
       if (!medida && d.completa) return; // estado viejo, de antes de empezar otra
       if (medida && !d.completa) { medida = null; descartarFoto(); } // se deshizo el último punto
       if (medida && arriba() !== 'medir') return;
+      if (d.iman === 'esquina' && E.iman !== 'esquina') vibrar('tecla');
       E = d;
       $('#linterna').setAttribute('aria-pressed', !!d.linterna);
       pintarMedir();
@@ -436,6 +457,7 @@ window.Regla = {
   }
 };
 
+const informe = informes({ $, $$, esc, aj, guardarAjustes, cal: () => cal, motor, abrir, volver, volverY, brindis, vibrar, pintarInicio, mini, fecha, liberarFoto });
 pintarInicio();
 motor.soporta().then((s) => { if (!s.ok) { bloqueo = s; avisoFijo(s.titulo, s.texto); } });
 if (motor.nativo) motor.listo();
