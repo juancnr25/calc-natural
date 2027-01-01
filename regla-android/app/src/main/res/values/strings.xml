@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Regla AR</string>
+    <string name="ac_distancia">Distancia</string>
+    <string name="ac_altura">Altura</string>
+    <string name="ac_rectangulo">Rectángulo</string>
+</resources>

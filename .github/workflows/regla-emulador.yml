@@ -1,0 +1,58 @@
+# Recorre la app compilada en un emulador: abre la cámara, mide con poses dictadas, saca la foto y guarda.
+# El servidor de GitHub dibuja por software y ARCore no alcanza a rastrear ahí, por eso la pose la pone la prueba.
+# Se corre a mano desde Actions. El resultado (capturas, registro y comparación) queda en los artefactos.
+name: Probar Regla AR en emulador
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regla-emulador
+  cancel-in-progress: true
+
+jobs:
+  medir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Permitir KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+      - name: Compilar versión de pruebas
+        working-directory: regla-android
+        run: |
+          cp -r ../regla/. app/src/main/assets/ && rm -rf app/src/main/assets/sw.js app/src/main/assets/pruebas
+          gradle --no-daemon assembleDebug
+      - name: Descargar ARCore para emulador
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          for t in $(gh api repos/google-ar/arcore-android-sdk/releases --jq '.[0:6][].tag_name'); do
+            gh release download "$t" -R google-ar/arcore-android-sdk -p '*x86_for_emulator.apk' -O arcore.apk && echo "ARCore $t" && break
+          done
+          ls -la arcore.apk
+          pip install -q grpcio grpcio-tools websocket-client
+      - name: Medir en la habitación virtual
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          ram-size: 4096M
+          cores: 4
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back virtualscene -grpc 8554
+          script: python3 regla-android/pruebas/emulador.py
+      - name: Guardar resultado
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: prueba-emulador, path: salida }

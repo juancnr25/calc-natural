@@ -49,6 +49,19 @@ Presenta PDF, PowerPoint y presentaciones HTML desde el iPad, pensado para proye
 - **Guía de ejemplo:** `ejemplo/guia.pptx` se carga la primera vez que se abre la app.
 - Para publicar una versión nueva, sube `CACHE` en `atril/sw.js` y `VERSION` en `atril/js/app.js` al mismo número. Si agregas un archivo, súmalo a la lista de `sw.js`.
 
+## Regla AR
+
+Mide distancias, alturas y áreas con la cámara, para celulares Android con ARCore. Diseñada a la medida del Xiaomi 12.
+
+- **APK:** carpeta `regla-android/`. El workflow `Compilar APK Regla AR` corre las pruebas de geometría, copia la interfaz de `regla/` dentro del APK y publica cada versión en **Releases** (`regla-v3.0.N`). Mide sin internet.
+- **PWA:** carpeta `regla/`. Se abre en `https://juancnr25.github.io/calc-natural/regla/` con Chrome en Android. Guarda sus mediciones aparte de las del APK.
+- **Por qué el APK tiene motor propio:** el WebView de Android no da acceso a WebXR. La interfaz es la misma web, y la cámara, los puntos y las líneas los maneja `Motor.java` con ARCore por debajo.
+- **Geometría repetida a propósito:** `regla/js/geometria.js` y `Geo.java` hacen lo mismo. Si cambias una, cambia la otra y agrega el caso en `regla/pruebas/casos.json`: las dos versiones se prueban con ese archivo.
+- **Margen de error:** combina el temblor de la lectura, la distancia a la superficie, el tipo de detección y la escala del equipo. Es una estimación. Con tres comparaciones contra cinta métrica (ficha de la medición, Comparar con cinta métrica) la parte de escala sale de tus propios datos.
+- **Prueba en emulador:** el workflow `Probar Regla AR en emulador` se corre a mano. Recorre el APK completo (cámara, siete mediciones de tamaño conocido, foto, guardado, teclado y compartir) y deja capturas en los artefactos. El rastreo de ARCore solo se puede comprobar en un celular real: el servidor de GitHub no tiene tarjeta gráfica.
+- Para publicar una versión nueva, sube `CACHE` en `regla/sw.js` y `VERSION` en `regla/js/app.js`. Si agregas un archivo, súmalo a la lista de `sw.js`.
+- El keystore está en `regla-android/keystore/` y el repositorio es público: sirve para uso personal, no para apps que distribuyas.
+
 ## Colita Robot
 
 La carpeta `colita-robot/` guarda el servidor de voz de Colita para la placa Waveshare ESP32-S3 y un simulador para probarla en el celular. Se instala en Termux con:

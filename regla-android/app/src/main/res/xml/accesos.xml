@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="distancia" android:enabled="true" android:icon="@drawable/ac_distancia" android:shortcutShortLabel="@string/ac_distancia">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="pe.jc.regla" android:targetClass="pe.jc.regla.MainActivity">
+            <extra android:name="figura" android:value="distancia" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="altura" android:enabled="true" android:icon="@drawable/ac_altura" android:shortcutShortLabel="@string/ac_altura">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="pe.jc.regla" android:targetClass="pe.jc.regla.MainActivity">
+            <extra android:name="figura" android:value="altura" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="rectangulo" android:enabled="true" android:icon="@drawable/ac_rectangulo" android:shortcutShortLabel="@string/ac_rectangulo">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="pe.jc.regla" android:targetClass="pe.jc.regla.MainActivity">
+            <extra android:name="figura" android:value="rectangulo" />
+        </intent>
+    </shortcut>
+</shortcuts>

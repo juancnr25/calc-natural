@@ -1,0 +1,41 @@
+{
+  "figuras": [
+    {"nombre":"distancia inclinada 3-4-5","figura":"distancia","pts":[[0,0,0],[4,3,0]],"lados":[5],"total":5,"area":0,"desnivel":3,"horizontal":4},
+    {"nombre":"altura ignora el corrimiento lateral","figura":"altura","pts":[[1,0,-2],[1.3,2.1,-2.4]],"lados":[2.1],"total":2.1,"area":0},
+    {"nombre":"a nivel ignora el desnivel","figura":"nivel","pts":[[0,0,0],[3,1.7,4]],"lados":[5],"total":5,"area":0},
+    {"nombre":"ruta de tres tramos","figura":"ruta","pts":[[0,0,0],[2,0,0],[2,0,-3],[6,3,-3]],"lados":[2,3,5],"total":10,"area":0},
+    {"nombre":"triangulo 3-4-5","figura":"triangulo","pts":[[0,0,0],[3,0,0],[0,4,0]],"lados":[3,5,4],"total":12,"area":6,"angulos":[90,53.1301,36.8699]},
+    {"nombre":"rectangulo en el piso con tercer punto corrido","figura":"rectangulo","normal":[0,1,0],"pts":[[0,0,0],[3,0,0],[3.4,0.05,-2]],"lados":[3,2,3,2],"total":10,"area":6,"diagonales":[3.605551,3.605551],"angulos":[90,90,90,90]},
+    {"nombre":"rectangulo en una pared","figura":"rectangulo","normal":[0,0,1],"pts":[[0,0,-2],[1.5,0,-2],[1.4,2.5,-1.9]],"lados":[1.5,2.5,1.5,2.5],"total":8,"area":3.75},
+    {"nombre":"cuadrado hacia el otro lado","figura":"cuadrado","normal":[0,1,0],"pts":[[0,0,0],[0,0,2],[-0.3,0,1]],"lados":[2,2,2,2],"total":8,"area":4},
+    {"nombre":"rombo de 60 grados","figura":"rombo","normal":[0,1,0],"pts":[[0,0,0],[2,0,0],[3,0,-1.7320508]],"lados":[2,2,2,2],"total":8,"area":3.4641016,"diagonales":[3.4641016,2],"angulos":[60,120,60,120]},
+    {"nombre":"rombo conserva el lado aunque el tercer punto quede lejos","figura":"rombo","normal":[0,1,0],"pts":[[0,0,0],[1,0,0],[1,0,-7]],"lados":[1,1,1,1],"total":4,"area":1},
+    {"nombre":"poligono en L de seis vertices","figura":"poligono","cerrada":true,"pts":[[0,0,0],[4,0,0],[4,0,-2],[2,0,-2],[2,0,-5],[0,0,-5]],"lados":[4,2,2,3,2,5],"total":18,"area":14,"desvio":0},
+    {"nombre":"poligono abierto no tiene area","figura":"poligono","cerrada":false,"pts":[[0,0,0],[4,0,0],[4,0,-2]],"lados":[4,2],"total":6,"area":0}
+  ],
+  "apuntar": [
+    {"nombre":"altura sin superficie detras: poste de 3 m visto desde 4 m","figura":"altura","pts":[[0,0,-4]],"rayo":{"o":[0,1.5,0],"d":[0,0.351123,-0.936329]},"p":[0,3,-4],"tipo":"plomada"},
+    {"nombre":"altura corrige un apunte corrido 10 cm al costado","figura":"altura","pts":[[0,0,-4]],"rayo":{"o":[0,1.5,0],"d":[0.0249922,0,-0.9996877]},"p":[0,1.5,-4],"tipo":"plomada"},
+    {"nombre":"el ancho del rectangulo sale del plano del piso","figura":"rectangulo","pts":[[0,0,-2],[1,0,-2]],"rayo":{"o":[0.5,1.5,0],"d":[0,-0.351123,-0.936329]},"p":[0.5,0,-4],"tipo":"plano"},
+    {"nombre":"sin deteccion lejos, prolonga el piso","figura":"distancia","pts":[[0,0,-1]],"rayo":{"o":[0,1.5,0],"d":[0,-0.2425356,-0.9701425]},"p":[0,0,-6],"tipo":"prolongado"},
+    {"nombre":"iman al primer vertice del poligono","figura":"poligono","pts":[[0,0,-2],[1,0,-2],[1,0,-3]],"rayo":{"o":[0,1.5,0],"d":[0.005,-0.6,-0.8]},"p":[0,0,-2],"tipo":"cierre"},
+    {"nombre":"primer punto sin superficie no apunta a nada","figura":"distancia","pts":[],"rayo":{"o":[0,1.5,0],"d":[0,0,-1]},"p":null}
+  ],
+  "textos": [
+    {"m":0.0473,"u":"auto","t":"4.7 cm"},
+    {"m":0.9996,"u":"auto","t":"1.00 m"},
+    {"m":0.9994,"u":"auto","t":"99.9 cm"},
+    {"m":3.4821,"u":"auto","t":"3.48 m"},
+    {"m":3.4821,"u":"cm","t":"348.2 cm"},
+    {"m":0.35,"u":"m","t":"0.35 m"},
+    {"m":-0.12,"u":"auto","t":"-12.0 cm"},
+    {"m":3.4821,"u":"pie","t":"11' 5\""},
+    {"m":3.048,"u":"pie","t":"10' 0\""},
+    {"m":0.0381,"u":"pie","t":"1.5\""}
+  ],
+  "areas": [
+    {"m2":0.045,"u":"auto","t":"450 cm²"},
+    {"m2":6.004,"u":"auto","t":"6.00 m²"},
+    {"m2":1,"u":"pie","t":"10.8 pie²"}
+  ]
+}

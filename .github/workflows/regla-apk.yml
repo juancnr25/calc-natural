@@ -1,0 +1,66 @@
+name: Compilar APK Regla AR
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'regla/**'
+      - 'regla-android/**'
+      - '.github/workflows/regla-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: regla-android
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Probar la geometría en JavaScript
+        run: node --test ../regla/pruebas/geometria.test.mjs
+
+      - name: Copiar la PWA dentro del APK
+        run: |
+          cp -r ../regla/. app/src/main/assets/
+          rm -rf app/src/main/assets/sw.js app/src/main/assets/pruebas app/src/main/assets/icon-maskable-512.png
+
+      - name: Instalar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Instalar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Probar la geometría en Java y compilar
+        run: gradle --no-daemon testDebugUnitTest assembleRelease
+
+      - name: Renombrar APK
+        run: cp app/build/outputs/apk/release/app-release.apk "../Regla-AR-v3.0.${{ github.run_number }}.apk"
+
+      - name: Guardar APK como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: Regla-AR-APK
+          path: Regla-AR-v*.apk
+
+      - name: Publicar en Releases
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: regla-v3.0.${{ github.run_number }}
+          name: Regla AR v3.0.${{ github.run_number }}
+          body: |
+            APK de Regla AR para celulares con ARCore (Android 7 o superior). Diseñado a la medida del Xiaomi 12.
+            Descarga el archivo .apk de abajo e instálalo encima de la versión anterior: tus mediciones se conservan.
+            La primera vez, Android puede pedirte instalar o actualizar "Servicios de Google Play para RA". Después mide sin internet.
+          files: Regla-AR-v*.apk
