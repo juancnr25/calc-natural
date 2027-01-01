@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Croa</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div id="mundo"></div>
+
+<header id="arriba">
+  <button class="placa" id="ficha" data-abre="misiones">
+    <span class="fila"><b id="nombre"></b><span id="nivel"></span></span>
+    <span class="xp"><i id="xp"></i></span>
+  </button>
+  <div class="placa chip" id="gotas"><svg data-i="gota"></svg><b></b></div>
+  <button class="cuadro" data-abre="ajustes" aria-label="Ajustes"><svg data-i="tuerca"></svg></button>
+  <div id="necesidades"></div>
+</header>
+
+<nav id="lado">
+  <button class="cuadro ar" id="ar" aria-label="Realidad aumentada"><svg data-i="cubo"></svg><span>AR</span></button>
+  <button class="cuadro" id="mover" aria-label="Cambiar de sitio"><svg data-i="mover"></svg></button>
+  <button class="cuadro" id="foto" aria-label="Tomar foto"><svg data-i="camara"></svg></button>
+  <button class="cuadro" data-abre="misiones" id="b-misiones" aria-label="Misiones"><svg data-i="lista"></svg></button>
+  <button class="cuadro" data-abre="tienda" aria-label="Tienda"><svg data-i="bolsa"></svg></button>
+  <button class="cuadro" data-abre="album" aria-label="Álbum"><svg data-i="libro"></svg></button>
+</nav>
+
+<footer id="acciones">
+  <button data-abre="comida"><svg data-i="mosca"></svg><span>Comer</span></button>
+  <button id="banar"><svg data-i="lluvia"></svg><span>Bañar</span></button>
+  <button id="cazar" class="grande"><svg data-i="mira"></svg><span>Cazar</span></button>
+  <button id="dormir"><svg data-i="luna"></svg><span>Dormir</span></button>
+  <button data-abre="trucos"><svg data-i="estrella"></svg><span>Trucos</span></button>
+</footer>
+
+<section id="caza" hidden>
+  <div class="placa" id="reloj"><i></i><b></b></div>
+  <div class="placa chip" id="puntos"><b>0</b></div>
+  <button class="cuadro" id="salir" aria-label="Terminar la caza"><svg data-i="cerrar"></svg></button>
+  <div id="combo" hidden></div>
+  <div id="izq" class="orilla" hidden></div><div id="der" class="orilla" hidden></div>
+</section>
+
+<div id="guia" class="placa" hidden><svg id="g-icono"></svg><p></p></div>
+<div id="aviso" class="placa" role="status" hidden></div>
+<div id="flotantes"></div>
+<div id="destello"></div>
+
+<div id="velo" hidden></div>
+<div id="hoja" class="hoja" hidden><header><h2></h2><button class="cuadro" id="cerrar" aria-label="Cerrar"><svg data-i="cerrar"></svg></button></header><div id="cuerpo"></div></div>
+<script src="app.js"></script>
+</body>
+</html>

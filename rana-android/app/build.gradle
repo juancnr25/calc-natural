@@ -1,0 +1,55 @@
+plugins {
+    id 'com.android.application'
+}
+
+def runNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as Integer
+
+android {
+    namespace 'pe.jc.rana'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'pe.jc.rana'
+        minSdk 29
+        targetSdk 35
+        versionCode runNumber
+        versionName "1.0.${runNumber}"
+    }
+
+    signingConfigs {
+        release {
+            storeFile file('../keystore/croa.jks')
+            storePassword 'croa2027'
+            keyAlias 'croa'
+            keyPassword 'croa2027'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+            ndk { abiFilters 'arm64-v8a' }
+        }
+        debug {
+            // el emulador de las pruebas usa x86_64
+            ndk { abiFilters 'x86_64', 'x86', 'arm64-v8a' }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation 'com.google.ar:core:1.54.0'
+    implementation 'androidx.webkit:webkit:1.11.0'
+    testImplementation 'junit:junit:4.13.2'
+}

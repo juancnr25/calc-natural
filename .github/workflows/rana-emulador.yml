@@ -1,0 +1,57 @@
+# Abre Croa en un emulador y la recorre: terrario, comida, baño, caza, tienda, foto y AR con pose dictada.
+# El servidor no alcanza a rastrear con ARCore, por eso la prueba mueve la cámara virtual y le dicta a la app la misma pose.
+name: Probar Croa en emulador
+
+on:
+  push:
+    branches: [rana-ar]
+    paths: ['rana-android/**', '.github/workflows/rana-emulador.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: croa-emulador
+  cancel-in-progress: true
+
+jobs:
+  jugar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Permitir KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+      - name: Compilar versión de pruebas
+        working-directory: rana-android
+        run: gradle --no-daemon assembleDebug
+      - name: Descargar ARCore para emulador
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          for t in $(gh api repos/google-ar/arcore-android-sdk/releases --jq '.[0:6][].tag_name'); do
+            gh release download "$t" -R google-ar/arcore-android-sdk -p '*x86_for_emulator.apk' -O arcore.apk && echo "ARCore $t" && break
+          done
+          pip install -q grpcio grpcio-tools websocket-client
+      - name: Jugar
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          ram-size: 4096M
+          cores: 4
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back virtualscene -grpc 8554
+          script: python3 rana-android/pruebas/emulador.py
+      - name: Guardar resultado
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: prueba-croa, path: salida }

@@ -1,0 +1,57 @@
+name: Compilar APK Croa
+
+on:
+  push:
+    branches: [main, rana-ar]
+    paths:
+      - 'rana-android/**'
+      - '.github/workflows/rana-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rana-android
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Instalar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Probar el juego y compilar
+        run: gradle --no-daemon testDebugUnitTest assembleRelease
+
+      - name: Renombrar APK
+        run: cp app/build/outputs/apk/release/app-release.apk "../Croa-v1.0.${{ github.run_number }}.apk"
+
+      - name: Guardar APK como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: Croa-APK
+          path: Croa-v*.apk
+
+      - name: Publicar en Releases
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: croa-v1.0.${{ github.run_number }}
+          name: Croa v1.0.${{ github.run_number }}
+          body: |
+            APK de Croa, la rana voxel en realidad aumentada. Hecho a la medida del Xiaomi 12 (Android 10 o superior).
+            Descarga el archivo .apk de abajo e instálalo encima de la versión anterior: tu rana se conserva.
+            La primera vez que entres a AR, Android puede pedirte instalar o actualizar "Servicios de Google Play para RA". Después juega sin internet.
+          files: Croa-v*.apk
