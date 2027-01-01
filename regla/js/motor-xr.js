@@ -200,6 +200,7 @@ export function motorXR(avisar, leer) {
     parar() { const s = sesion; sesion = toque = null; vaciar(); s?.end().catch(() => {}); },
     visor(r) { rect = r; },
     ajustes(a, c) { un = a.unidad; factor = c.factor; error = c.error; pulso.capacidad = a.muestras; },
+    ayudas() {}, // el navegador no entrega la imagen de la cámara: sin lupa ni imán
     figura(f) { vaciar(); figura = f; },
     fijar() { fijarPedido = true; },
     deshacer() { lista = null; if (cerrada) { cerrada = false; return; } puntos.pop()?.ancla?.delete?.(); margenes.pop(); },
@@ -215,9 +216,9 @@ export function motorXR(avisar, leer) {
       const a = b instanceof Blob ? [new File([b], 'regla-ar.jpg', { type: 'image/jpeg' })] : [];
       try { await navigator.share(a.length && navigator.canShare?.({ files: a }) ? { files: a, text: texto } : { text: texto }); } catch (e) { if (e.name !== 'AbortError') throw e; }
     },
-    async guardarArchivo(nombre, mime, texto) {
+    async guardarArchivo(nombre, mime, datos) {
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([texto], { type: mime })); a.download = nombre; a.click();
+      a.href = URL.createObjectURL(new Blob([datos], { type: mime })); a.download = nombre; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       return 'Descargas';
     }

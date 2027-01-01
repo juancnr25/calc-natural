@@ -24,6 +24,24 @@ function aplanar(m) {
   return v.map((p) => { const d = resta(p, v[0]); return [punto(d, u), -punto(d, w)]; });
 }
 
+/** Punto interior más alejado de los lados, para que la cifra del área no caiga sobre una cota en figuras con entrantes. */
+function interior(p, respaldo) {
+  const x = p.map((q) => q[0]), y = p.map((q) => q[1]), x0 = Math.min(...x), y0 = Math.min(...y), N = 24;
+  let mejor = respaldo, dm = -1;
+  for (let i = 1; i < N; i++) for (let j = 1; j < N; j++) {
+    const q = [x0 + (Math.max(...x) - x0) * i / N, y0 + (Math.max(...y) - y0) * j / N];
+    let dentro = false, d = Infinity;
+    for (let k = 0; k < p.length; k++) {
+      const a = p[k], b = p[(k + 1) % p.length], v = [b[0] - a[0], b[1] - a[1]];
+      if ((a[1] > q[1]) !== (b[1] > q[1]) && q[0] < v[0] * (q[1] - a[1]) / v[1] + a[0]) dentro = !dentro;
+      const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * v[0] + (q[1] - a[1]) * v[1]) / (v[0] * v[0] + v[1] * v[1] || 1)));
+      d = Math.min(d, Math.hypot(q[0] - a[0] - v[0] * t, q[1] - a[1] - v[1] * t));
+    }
+    if (dentro && d > dm + 0.01) { dm = d; mejor = q; }
+  }
+  return mejor;
+}
+
 export function croquis(m, { ancho = 353, alto = 240, unidad: un = 'auto', cotas = true, clase = '' } = {}) {
   const lineal = LINEALES.includes(m.figura), cerrada = !lineal && m.verts.length > 2;
   let p = aplanar(m);
@@ -84,7 +102,8 @@ export function croquis(m, { ancho = 353, alto = 240, unidad: un = 'auto', cotas
     else {
       const unicos = ['rectangulo', 'cuadrado', 'rombo'].includes(m.figura) ? 2 : p.length;
       for (let i = 0; i < unicos; i++) cota(p[i], p[(i + 1) % p.length], L(m.lados[i]));
-      s.push(`<text class="cq-area" x="${f1(medio[0])}" y="${f1(medio[1])}" dy=".35em">${esc(junta(textoArea(m.area, un)))}</text>`);
+      const c = m.figura === 'poligono' ? interior(p, medio) : medio;
+      s.push(`<text class="cq-area" x="${f1(c[0])}" y="${f1(c[1])}" dy=".35em">${esc(junta(textoArea(m.area, un)))}</text>`);
     }
   }
   for (const q of p) s.push(`<circle class="cq-punto" cx="${f1(q[0])}" cy="${f1(q[1])}" r="${cotas ? 3 : 2.4}"/>`);

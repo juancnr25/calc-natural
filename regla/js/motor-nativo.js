@@ -9,6 +9,7 @@ export function motorNativo() {
     parar: () => A.parar(),
     visor: (r) => A.visor(r.x, r.y, r.width, r.height),
     ajustes: (a, cal) => A.ajustes(a.unidad, cal.factor, cal.error, a.muestras, a.volumen),
+    ayudas: (a) => A.ayudas(a.iman, a.lupa),
     figura: (f) => A.figura(f),
     fijar: () => A.fijar(),
     deshacer: () => A.deshacer(),
@@ -21,11 +22,15 @@ export function motorNativo() {
     urlFoto: (f) => (typeof f === 'string' ? '/fotos/' + f : ''),
     borrarFoto: (f) => { if (typeof f === 'string') A.borrarFoto(f); },
     compartir: (f, texto) => A.compartir(f || '', texto),
-    async guardarArchivo(nombre, mime, texto) {
-      const b = new TextEncoder().encode(texto);
-      let s = ''; for (const x of b) s += String.fromCharCode(x);
+    /** datos: texto o Uint8Array. */
+    async guardarArchivo(nombre, mime, datos) {
+      const b = typeof datos === 'string' ? new TextEncoder().encode(datos) : datos;
+      let s = '';
+      for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
       return A.guardarArchivo(nombre, mime, btoa(s));
     },
+    compartirArchivo: () => A.compartirArchivo(),
+    abrirArchivo: () => A.abrirArchivo(),
     listo: () => A.listo()
   };
 }

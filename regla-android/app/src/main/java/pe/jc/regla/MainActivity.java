@@ -62,7 +62,8 @@ public class MainActivity extends Activity implements Motor.Oyente {
     private Motor motor;
     private final ExecutorService tareas = Executors.newSingleThreadExecutor();
     private boolean webLista, midiendo, volumenFija = true, pidioInstalar, visible;
-    private String pendiente, marcoDeInsets = "";
+    private String pendiente, marcoDeInsets = "", mimeArchivo;
+    private Uri archivo; // el último que se guardó, para compartirlo o abrirlo
     private int vx, vy, vw, vh;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -289,6 +290,7 @@ public class MainActivity extends Activity implements Motor.Oyente {
             volumenFija = volumen;
             motor.ajustes(unidad, factor, error, muestras);
         }
+        @JavascriptInterface public void ayudas(boolean iman, boolean lupa) { motor.ayudas(iman, lupa); }
         @JavascriptInterface public void figura(String f) { motor.figura(f); }
         @JavascriptInterface public void fijar() { motor.fijar(); }
         @JavascriptInterface public void deshacer() { motor.deshacer(); }
@@ -349,15 +351,30 @@ public class MainActivity extends Activity implements Motor.Oyente {
                     Uri u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                     if (u == null) return "";
                     try (OutputStream os = getContentResolver().openOutputStream(u)) { if (os == null) return ""; os.write(datos); }
+                    archivo = u;
+                    mimeArchivo = mime;
                     return "Descargas/Regla AR";
                 }
                 File f = new File(Fotos.carpeta(MainActivity.this), limpio);
                 try (FileOutputStream os = new FileOutputStream(f)) { os.write(datos); }
-                Uri u = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", f);
-                Intent i = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                runOnUiThread(() -> startActivity(Intent.createChooser(i, "Guardar " + limpio)));
+                archivo = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", f);
+                mimeArchivo = mime;
+                compartirArchivo();
                 return "la app que elijas";
             } catch (Exception e) { Log.e("ReglaAR", "archivo", e); return ""; }
+        }
+
+        @JavascriptInterface public void compartirArchivo() {
+            if (archivo == null) return;
+            Intent i = new Intent(Intent.ACTION_SEND).setType(mimeArchivo).putExtra(Intent.EXTRA_STREAM, archivo).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            i.setClipData(ClipData.newRawUri("", archivo));
+            runOnUiThread(() -> startActivity(Intent.createChooser(i, "Compartir archivo")));
+        }
+
+        @JavascriptInterface public void abrirArchivo() {
+            if (archivo == null) return;
+            Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(archivo, mimeArchivo).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            runOnUiThread(() -> { try { startActivity(i); } catch (Exception e) { js("sin_app", "{}"); } });
         }
     }
 }

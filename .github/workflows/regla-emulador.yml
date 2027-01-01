@@ -31,7 +31,7 @@ jobs:
         working-directory: regla-android
         run: |
           cp -r ../regla/. app/src/main/assets/ && rm -rf app/src/main/assets/sw.js app/src/main/assets/pruebas
-          gradle --no-daemon assembleDebug
+          gradle --no-daemon testDebugUnitTest assembleDebug
       - name: Descargar ARCore para emulador
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |

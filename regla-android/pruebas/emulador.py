@@ -11,7 +11,7 @@ SALIDA = 'salida'
 os.makedirs(SALIDA, exist_ok=True)
 PAQ = 'pe.jc.regla'
 INC = -38.0
-PISO = float(os.environ.get('PISO', '-1.35'))  # altura del piso de la escena respecto al punto de partida
+PISO = float(os.environ.get('PISO', '-0.99'))  # altura del piso de la escena respecto al punto de partida
 
 
 def adb(*a):
@@ -79,11 +79,95 @@ def esperar(f, seg, paso=0.3):
     return False
 
 
+ESQUINA = (0.59, -0.21)  # posición de la cámara que apunta a la esquina de la alfombra
+
+
+def probar_iman(w, pose):
+    """Mueve la cámara alrededor de la esquina de la alfombra. Con el imán, el punto 3D debe ser siempre el mismo.
+
+    La altura real del piso de la escena no se conoce con exactitud, así que se despeja de las mismas lecturas:
+    punto = cámara + altura * dirección. Lo que queda de dispersión es la repetibilidad del imán."""
+    x0, z0 = ESQUINA
+    giros = [(0, 0), (0.04, 0), (-0.04, 0), (0, 0.05), (0, -0.05), (0.03, 0.03), (-0.03, -0.03)]
+    lect = []
+    for dx, dz in giros:
+        pose(x0 + dx, 0, z0 + dz, INC)
+        e = w('__E') or {}
+        print('  imán', dx, dz, e.get('iman'), e.get('p'), flush=True)
+        if len(lect) == 1:
+            captura('iman-esquina')
+        if e.get('iman') == 'esquina' and e.get('p'):
+            x, _, z = e['p']
+            lect.append((x0 + dx, z0 + dz, (x - x0 - dx) / -PISO, (z - z0 - dz) / -PISO))
+    texto = f'esquina enganchada en {len(lect)} de {len(giros)} poses'
+    if len(lect) > 2:
+        m = [sum(l[i] for l in lect) / len(lect) for i in range(4)]
+        h = -sum((l[0] - m[0]) * (l[2] - m[2]) + (l[1] - m[1]) * (l[3] - m[3]) for l in lect) / sum((l[2] - m[2]) ** 2 + (l[3] - m[3]) ** 2 for l in lect)
+        p = [(l[0] + h * l[2], l[1] + h * l[3]) for l in lect]
+        d = max(math.dist(a, b) for a in p for b in p) * 1000
+        sin = max(math.dist(a[:2], b[:2]) for a in lect for b in lect) * 1000
+        texto += f'; piso despejado a {h:.3f} m; dispersión del punto {d:.1f} mm, sin imán sería {sin:.0f} mm'
+    print(texto, flush=True)
+    with open(f'{SALIDA}/iman.txt', 'w') as f:
+        f.write(texto + '\n')
+
+
+def probar_informe(w):
+    """Crea un informe desde la pantalla: clave falsa contra el servidor real de Groq, armado sin IA, PDF y Word."""
+    w("document.querySelector('#crear-informe').click()")
+    time.sleep(1)
+    w("document.querySelector('.elegir input').click()")
+    w("(()=>{const s=document.querySelector('[data-e=signo]');s.value='min';s.dispatchEvent(new Event('input',{bubbles:true}));const l=document.querySelector('[data-e=limite]');l.value='0.25';l.dispatchEvent(new Event('input',{bubbles:true}))})()")
+    time.sleep(0.5)
+    captura('informe-datos')
+    w("document.querySelector('#i-notas').scrollIntoView({block:'end'})")
+    r = json.loads(w("(()=>{const b=document.querySelector('#i-notas').getBoundingClientRect();return JSON.stringify([(b.x+60)*devicePixelRatio,(b.y+40)*devicePixelRatio])})()"))
+    adb('shell', 'input', 'tap', str(int(r[0])), str(int(r[1])))
+    esperar(lambda: 'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'), 15, 1)
+    adb('shell', 'input', 'text', 'Losa%sdel%staller%spara%sel%scompresor')
+    time.sleep(2)
+    captura('informe-teclado')
+    adb('shell', 'input', 'keyevent', '4')
+    time.sleep(1)
+    w("document.querySelector('#form-informe').requestSubmit()")
+    time.sleep(1)
+    w("document.querySelector('#ia-clave').value='gsk_clave_de_prueba';document.querySelector('#form-ia').requestSubmit()")
+    esperar(lambda: w("!document.querySelector('#ia-error').hidden"), 40, 1)
+    print('clave falsa:', w("document.querySelector('#ia-error').textContent"))
+    captura('informe-clave')
+    w("Regla.atras();document.querySelector('#i-sin').click()")
+    time.sleep(1)
+    captura('informe-texto')
+    for b in ('r-pdf', 'r-docx'):
+        w(f"document.querySelector('#{b}').click()")
+        print(b, esperar(lambda: w("!document.querySelector('#h-archivo').hidden"), 30), w("document.querySelector('#a-texto').textContent"))
+        time.sleep(0.5)
+        if b == 'r-pdf':
+            captura('informe-listo')
+            w("document.querySelector('#a-abrir').click()")
+            time.sleep(4)
+            captura('informe-abrir')
+            print('abrir:', re.findall(r'mCurrentFocus=.*', adb('shell', 'dumpsys', 'window'))[:1], w("document.querySelector('#brindis').textContent"))
+            adb('shell', 'am', 'start', '-n', f'{PAQ}/.MainActivity')
+            time.sleep(1.5)
+            w("document.querySelector('#a-compartir').click()")
+            time.sleep(3)
+            captura('informe-compartir')
+            adb('shell', 'input', 'keyevent', '4')
+            time.sleep(1)
+        w("Regla.atras()")
+    adb('pull', '/sdcard/Download/Regla AR', f'{SALIDA}/descargas')
+    w("Regla.atras();Regla.atras()")
+    time.sleep(1)
+    captura('inicio-con-informe')
+
+
 def main():
     adb('shell', 'wm', 'size', '720x1600')
     adb('shell', 'wm', 'density', '293')  # 393 puntos de ancho, igual que un Xiaomi 12
     print(adb('install', '-r', '-g', 'arcore.apk'), adb('install', '-r', '-g', 'regla-android/app/build/outputs/apk/debug/app-debug.apk'))
     adb('shell', 'settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1')
+    adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')  # el lanzador del emulador a veces se cuelga y su aviso tapa la app
     adb('logcat', '-c')
     adb('shell', 'am', 'start', '-n', f'{PAQ}/.MainActivity', '--ez', 'ligero', 'true')
     time.sleep(7)
@@ -138,6 +222,8 @@ def main():
         print(filas[-1], json.dumps(m), flush=True)
         return m
 
+    probar_iman(w, pose)
+    w("document.querySelector('#iman').click()")  # las medidas que siguen comparan la pose dictada, sin ayudas
     medir('distancia', [(-0.5, 0, 0, INC), (0.5, 0, 0, INC)], 'distancia-1m', 1.0)
     pose(0, 0, 0.7, INC)
     captura('distancia-1m-vista')
@@ -194,6 +280,7 @@ def main():
     w("Regla.atras();document.querySelector('#exportar').click()")
     time.sleep(1.5)
     print('csv', adb('shell', 'ls', '/sdcard/Download/Regla*'))
+    probar_informe(w)
     print(adb('shell', 'dumpsys', 'gfxinfo', PAQ)[:600])
 
     with open(f'{SALIDA}/resultado.txt', 'w') as f:

@@ -36,6 +36,7 @@ import org.json.JSONObject;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -55,6 +56,7 @@ final class Motor implements GLSurfaceView.Renderer {
     private final Fondo fondo = new Fondo();
     private final Lienzo lienzo;
     private final Estabilidad pulso = new Estabilidad();
+    private final Iman iman = new Iman();
     private final ConcurrentLinkedQueue<Runnable> ordenes = new ConcurrentLinkedQueue<>();
     private final Object llave = new Object();
     private final float densidad;
@@ -73,6 +75,7 @@ final class Motor implements GLSurfaceView.Renderer {
     // ajustes que llegan desde la interfaz
     private volatile String unidad = "auto";
     private volatile double factor = 1, errorEscala = 0.01;
+    private volatile boolean conIman = true, conLupa = true;
 
     // estado de la medición (solo hilo de GL)
     private String figura = "distancia";
@@ -175,6 +178,7 @@ final class Motor implements GLSurfaceView.Renderer {
         this.errorEscala = error;
         ordenes.add(() -> pulso.capacidad(muestras));
     }
+    void ayudas(boolean iman, boolean lupa) { conIman = iman; conLupa = lupa; }
     void figura(String f) { ordenes.add(() -> { vaciar(); figura = f; }); }
     void nueva() { ordenes.add(this::vaciar); }
     void fijar() { ordenes.add(this::fijarAhora); }
@@ -208,6 +212,7 @@ final class Motor implements GLSurfaceView.Renderer {
         congelada = null;
         fotoPedida = false;
         normal = Geo.v(0, 1, 0);
+        soltarIman();
         pulso.limpiar();
     }
 
@@ -250,6 +255,7 @@ final class Motor implements GLSurfaceView.Renderer {
         if (anclas.isEmpty()) normal = Geo.enderezar(mira.n);
         anclas.add(a);
         margenes.add(margenMira());
+        soltarIman();
         pulso.limpiar();
         JSONObject j = new JSONObject();
         poner(j, "k", anclas.size());
@@ -330,6 +336,7 @@ final class Motor implements GLSurfaceView.Renderer {
         GLES20.glClearColor(0, 0, 0, 1);
         fondo.crear();
         lienzo.crear();
+        crearRecorte();
         geometria = true;
     }
     @Override public void onSurfaceChanged(GL10 x, int w, int h) { ancho = w; alto = h; geometria = true; }
@@ -355,7 +362,6 @@ final class Motor implements GLSurfaceView.Renderer {
         Frame f = sesion.update();
         if (f.getTimestamp() == 0) return;
         fondo.actualizar(f);
-        fondo.dibujar(false);
 
         Camera cam = f.getCamera();
         double[] sim = simulada;
@@ -370,29 +376,127 @@ final class Motor implements GLSurfaceView.Renderer {
             }
             cam.getProjectionMatrix(proy, 0, 0.05f, 60f);
             Matrix.multiplyMM(vp, 0, proy, 0, vista, 0);
-            Geo.Rayo rayo = rayoCentral();
-            mira = rayo == null ? null : Geo.apuntar(figura, puntos(), normal, rayo, congelada != null ? null : sim == null ? tocar(f) : tocarPiso(rayo, sim[4]));
+            Geo.Rayo rayo = Matrix.invertM(inv, 0, vp, 0) ? rayo(0, 0) : null;
+            Geo.Mira toque = rayo == null || congelada != null ? null : sim == null ? tocar(f, 0, 0) : tocarPiso(rayo, sim[4]);
+            mira = rayo == null ? null : Geo.apuntar(figura, puntos(), normal, rayo, toque);
+            boolean nuevo = true; // falso mientras el imán sostiene el último punto sin haberlo visto en este cuadro
+            if (mira == null || mira.cierra || congelada != null || !conIman) soltarIman();
+            else nuevo = imantar(f, sim, toque);
             if (mira != null) {
                 lejos = Geo.dist(rayo.o, mira.p);
-                if (!mira.cierra) pulso.agregar(mira.p, lejos);
+                if (!mira.cierra && nuevo) pulso.agregar(mira.p, lejos);
             } else pulso.limpiar();
-        } else pulso.limpiar();
+        } else { soltarIman(); pulso.limpiar(); }
+        fondo.dibujar(false);
 
         for (Runnable r; (r = ordenes.poll()) != null; ) r.run();
 
         if (sigue) {
             dibujar(ancho, alto, densidad, false);
+            if (conLupa && mira != null && congelada == null) lupa();
             if (fotoPedida) { fotoPedida = false; sacarFoto(); }
         }
         long t = SystemClock.elapsedRealtime();
         if (t - ultimoEstado > 80) { ultimoEstado = t; estado(cam, sigue, t); }
     }
 
-    private Geo.Rayo rayoCentral() {
-        if (!Matrix.invertM(inv, 0, vp, 0)) return null;
+    /* ---------- Imán y lupa ---------- */
+
+    private static final float RECORTE = 52, ALCANCE = 18; // en dp: lado del recorte que se analiza y hasta dónde atrae
+    private final ByteBuffer pixeles = ByteBuffer.allocateDirect(Iman.N * Iman.N * 4).order(ByteOrder.nativeOrder());
+    private final byte[] bytes = new byte[Iman.N * Iman.N * 4];
+    private final float[] gris = new float[Iman.N * Iman.N];
+    private int recorteFb;
+    private Iman.Hallazgo pegado;       // lo último que tomó el imán
+    private Geo.Mira miraPegada;
+    private double[] marcaPegada;       // punto del espacio sobre el rayo, para seguirlo de un cuadro al otro
+    private int perdido;
+
+    private void crearRecorte() {
+        int[] t = new int[1], b = new int[1];
+        GLES20.glGenTextures(1, t, 0);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, t[0]);
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, Iman.N, Iman.N, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glGenFramebuffers(1, b, 0);
+        recorteFb = b[0];
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, recorteFb);
+        GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, t[0], 0);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+    }
+
+    private void soltarIman() { pegado = null; miraPegada = null; marcaPegada = null; perdido = 0; }
+
+    /** Píxeles desde el centro de la pantalla, hacia la derecha y hacia arriba; null si queda detrás de la cámara. */
+    private double[] desdeCentro(double[] p) {
+        double w = vp[3] * p[0] + vp[7] * p[1] + vp[11] * p[2] + vp[15];
+        if (w < 0.03) return null;
+        return new double[]{(vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12]) / w * ancho / 2, (vp[1] * p[0] + vp[5] * p[1] + vp[9] * p[2] + vp[13]) / w * alto / 2};
+    }
+
+    /** Lleva la mira a la esquina o al borde más claro. Devuelve false si solo sostiene el punto del cuadro anterior. */
+    private boolean imantar(Frame f, double[] sim, Geo.Mira toque) {
+        float lado = RECORTE * densidad;
+        double paso = lado / Iman.N, px = Double.NaN, py = Double.NaN;
+        double[] antes = marcaPegada == null ? null : desdeCentro(marcaPegada);
+        if (antes != null) { px = antes[0] / paso; py = antes[1] / paso; }
+
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, recorteFb);
+        GLES20.glViewport(0, 0, Iman.N, Iman.N);
+        fondo.dibujarRecorte(0, 0, lado / ancho, lado / alto);
+        pixeles.position(0);
+        GLES20.glReadPixels(0, 0, Iman.N, Iman.N, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixeles);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+        GLES20.glViewport(0, 0, ancho, alto);
+        pixeles.position(0);
+        pixeles.get(bytes);
+        for (int i = 0; i < gris.length; i++) gris[i] = 0.299f * (bytes[4 * i] & 255) + 0.587f * (bytes[4 * i + 1] & 255) + 0.114f * (bytes[4 * i + 2] & 255);
+        Iman.Hallazgo h = iman.buscar(gris, ALCANCE * densidad / paso, px, py);
+
+        boolean cerca = antes != null && Math.hypot(antes[0], antes[1]) < ALCANCE * 1.25 * densidad;
+        if (cerca && perdido < 4 && (h == null || (pegado.esquina && !h.esquina))) { // un cuadro movido no suelta la esquina
+            perdido++;
+            mira = miraPegada;
+            return false;
+        }
+        if (h == null) { if (pegado != null) pulso.limpiar(); soltarIman(); return true; }
+
+        double ox = h.x * paso, oy = h.y * paso;
+        Geo.Rayo r = rayo((float) (2 * ox / ancho), (float) (2 * oy / alto));
+        Trackable central = tocado;
+        Geo.Mira t = sim == null ? tocar(f, (float) ox, (float) oy) : tocarPiso(r, sim[4]);
+        if (toque != null && toque.tipo.equals("plano") && (t == null || !t.tipo.equals("plano"))) {
+            // el plano detectado casi nunca llega hasta su propia esquina: se prolonga el que está bajo la mira
+            double[] p = Geo.cortePlano(r, toque.p, toque.n, 0.06, 15);
+            if (p != null && Geo.dist(p, toque.p) < 0.3 * Geo.dist(r.o, toque.p)) { t = new Geo.Mira(p, toque.n, "plano"); tocado = central; }
+        }
+        Geo.Mira m = Geo.apuntar(figura, puntos(), normal, r, t);
+        if (m == null || m.cierra) { tocado = central; soltarIman(); return true; }
+        boolean otro = pegado == null || pegado.esquina != h.esquina || (h.esquina && Math.hypot(h.x - px, h.y - py) > 6);
+        if (otro) pulso.limpiar();
+        pegado = h;
+        perdido = 0;
+        mira = miraPegada = m;
+        marcaPegada = Geo.suma(r.o, Geo.por(r.d, Geo.dist(r.o, m.p)));
+        return true;
+    }
+
+    private void lupa() {
+        double[] c = apuntado() == null ? null : desdeCentro(pegado == null ? mira.p : marcaPegada);
+        if (c == null) c = new double[2];
+        float r = 56 * densidad, m = r / 3.2f, x = r + 12 * densidad;
+        fondo.dibujarLupa(x, alto - x, r, ancho, alto, (float) (2 * c[0] / ancho), (float) (2 * c[1] / alto), 2 * m / ancho, 2 * m / alto, pegado == null ? Lienzo.BLANCO : Lienzo.CIAN);
+    }
+
+    /** Rayo que sale de la cámara por un punto de la pantalla, de -1 a 1. */
+    private Geo.Rayo rayo(float x, float y) {
         float[] a = new float[4], b = new float[4];
-        Matrix.multiplyMV(a, 0, inv, 0, new float[]{0, 0, -1, 1}, 0);
-        Matrix.multiplyMV(b, 0, inv, 0, new float[]{0, 0, 1, 1}, 0);
+        Matrix.multiplyMV(a, 0, inv, 0, new float[]{x, y, -1, 1}, 0);
+        Matrix.multiplyMV(b, 0, inv, 0, new float[]{x, y, 1, 1}, 0);
         double[] o = Geo.v(a[0] / a[3], a[1] / a[3], a[2] / a[3]), l = Geo.v(b[0] / b[3], b[1] / b[3], b[2] / b[3]);
         return new Geo.Rayo(o, Geo.resta(l, o));
     }
@@ -402,12 +506,12 @@ final class Motor implements GLSurfaceView.Renderer {
         return p == null ? null : new Geo.Mira(p, Geo.v(0, 1, 0), "plano");
     }
 
-    /** Primera superficie útil bajo la mira. Si un plano y un punto de profundidad coinciden, gana el plano: promedia más datos. */
-    private Geo.Mira tocar(Frame f) {
+    /** Primera superficie útil a (dx, dy) píxeles del centro. Si un plano y un punto de profundidad coinciden, gana el plano: promedia más datos. */
+    private Geo.Mira tocar(Frame f, float dx, float dy) {
         Geo.Mira suelto = null;
         Trackable quien = null;
         double d0 = 0;
-        for (HitResult h : f.hitTest(ancho / 2f, alto / 2f)) {
+        for (HitResult h : f.hitTest(ancho / 2f + dx, alto / 2f - dy)) {
             Trackable t = h.getTrackable();
             Pose p = h.getHitPose();
             double d = h.getDistance();
@@ -455,6 +559,8 @@ final class Motor implements GLSurfaceView.Renderer {
 
         if (!paraFoto && !lista) {
             if (mira != null) lienzo.anillo(cursor, mira.n, 0.05 * Math.max(0.25, lejos), firmeza(), mira.cierra ? Lienzo.CIAN : Lienzo.AMBAR);
+            double[] q = pegado == null ? null : desdeCentro(marcaPegada);
+            if (q != null) lienzo.marcaIman((float) q[0], (float) q[1], pegado.esquina, (float) pegado.dx, (float) pegado.dy, Lienzo.CIAN);
             else lienzo.cruz(0xE6FFFFFF);
         }
         rotular(fig, lista, fijos, true); // el tramo que se está midiendo tiene prioridad
@@ -527,6 +633,8 @@ final class Motor implements GLSurfaceView.Renderer {
             poner(j, "lejos", lejos * factor);
             poner(j, "firme", firmeza());
             poner(j, "cierra", mira.cierra);
+            poner(j, "iman", pegado == null ? "" : pegado.esquina ? "esquina" : "borde");
+            if (ligero) poner(j, "p", new JSONArray(Arrays.asList(apuntado()[0], apuntado()[1], apuntado()[2])));
             if (congelada == null && !anclas.isEmpty()) {
                 List<double[]> pts = puntos();
                 if (!mira.cierra) pts.add(apuntado());
