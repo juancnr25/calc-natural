@@ -29,7 +29,7 @@ export function informes({ $, $$, esc, aj, guardarAjustes, cal, motor, abrir, vo
     $('#informe').scrollTop = 0;
     if (inf.textos) abrirRedaccion();
   }
-  const limite = (g) => (g.area ? (aj.unidad === 'pie' ? ['pie²', 0.09290304] : ['m²', 1]) : aj.unidad === 'pie' ? ['pies', 0.3048] : aj.unidad === 'cm' ? ['cm', 0.01] : ['m', 1]);
+  const limite = (g) => (g.area ? (aj.unidad === 'pie' ? ['pie²', 0.09290304] : aj.unidad === 'pulg' ? ['pulg²', 0.00064516] : ['m²', 1]) : aj.unidad === 'pie' ? ['pies', 0.3048] : aj.unidad === 'pulg' ? ['pulg', 0.0254] : aj.unidad === 'cm' ? ['cm', 0.01] : ['m', 1]);
 
   function pintarDatos() {
     $$('#i-tipo button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === inf.tipo));

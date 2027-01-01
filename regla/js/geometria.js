@@ -177,6 +177,7 @@ export function textoLongitud(m, unidadSel = 'auto') {
     const pies = Math.floor(pulg / 12); pulg -= pies * 12;
     return { n: s + (pies ? pies + "' " : '') + pulg.toFixed(pulg % 1 ? 1 : 0), u: '"' };
   }
+  if (unidadSel === 'pulg') return { n: textoPulgadas(m).slice(0, -1), u: '"' };
   if (unidadSel === 'cm' || (unidadSel === 'auto' && Math.round(a * 1000) < 1000)) return { n: s + (a * 100).toFixed(1), u: 'cm' };
   return { n: s + a.toFixed(2), u: 'm' };
 }
@@ -187,6 +188,7 @@ export function textoPulgadas(m) {
 }
 export function textoArea(m2, unidadSel = 'auto') {
   if (unidadSel === 'pie') return { n: (m2 / 0.09290304).toFixed(1), u: 'pie²' };
+  if (unidadSel === 'pulg') return { n: (m2 / 0.00064516).toFixed(0), u: 'pulg²' };
   if (unidadSel === 'cm' || (unidadSel === 'auto' && m2 < 0.1)) return { n: (m2 * 1e4).toFixed(0), u: 'cm²' };
   return { n: m2.toFixed(2), u: 'm²' };
 }

@@ -13,7 +13,7 @@ android {
         minSdk 24
         targetSdk 35
         versionCode runNumber
-        versionName "3.2.${runNumber}"
+        versionName "3.3.${runNumber}"
     }
 
     signingConfigs {

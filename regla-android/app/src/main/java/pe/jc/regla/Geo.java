@@ -215,6 +215,7 @@ final class Geo {
             pulg -= pies * 12;
             return s + (pies > 0 ? pies + "' " : "") + String.format(Locale.US, pulg % 1 != 0 ? "%.1f" : "%.0f", pulg) + "\"";
         }
+        if (u.equals("pulg")) return textoPulgadas(m);
         if (u.equals("cm") || (u.equals("auto") && Math.round(a * 1000) < 1000)) return s + String.format(Locale.US, "%.1f cm", a * 100);
         return s + String.format(Locale.US, "%.2f m", a);
     }
@@ -229,6 +230,7 @@ final class Geo {
 
     static String textoArea(double m2, String u) {
         if (u.equals("pie")) return String.format(Locale.US, "%.1f pie²", m2 / 0.09290304);
+        if (u.equals("pulg")) return String.format(Locale.US, "%.0f pulg²", m2 / 0.00064516);
         if (u.equals("cm") || (u.equals("auto") && m2 < 0.1)) return String.format(Locale.US, "%.0f cm²", m2 * 1e4);
         return String.format(Locale.US, "%.2f m²", m2);
     }

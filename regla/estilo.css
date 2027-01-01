@@ -228,6 +228,7 @@ select{appearance:none;-webkit-appearance:none;background-image:linear-gradient(
 .opcion{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:15px 0;border-bottom:1px solid var(--chapa-2)}
 .opcion.col{display:block}
 .opcion.col .segmento{margin-top:10px}
+.opcion.col .nota-unidad{margin-top:8px}
 .opcion b{display:block;font-weight:400;font-size:16px}
 .opcion small,#cal p{display:block;color:var(--gris);font-size:13.5px}
 .llave{appearance:none;-webkit-appearance:none;flex:none;width:52px;height:30px;border-radius:15px;background:var(--filo);position:relative;margin:0;transition:background .15s}

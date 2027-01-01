@@ -1,4 +1,4 @@
-const CACHE = 'regla-ar-v3.2';
+const CACHE = 'regla-ar-v3.3';
 const ARCHIVOS = ['./', 'index.html', 'estilo.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
   'js/app.js', 'js/geometria.js', 'js/croquis.js', 'js/almacen.js', 'js/motor-nativo.js', 'js/motor-xr.js', 'js/trazos-gl.js', 'js/informe.js', 'js/redaccion.js', 'js/ia.js', 'js/pdf.js', 'js/docx.js',
   'fonts/b612-latin-400-normal.woff2', 'fonts/b612-latin-700-normal.woff2', 'fonts/b612-cota-400.woff2', 'fonts/b612-cota-700.woff2'];
