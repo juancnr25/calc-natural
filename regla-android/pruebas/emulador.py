@@ -11,7 +11,8 @@ SALIDA = 'salida'
 os.makedirs(SALIDA, exist_ok=True)
 PAQ = 'pe.jc.regla'
 INC = -38.0
-PISO = float(os.environ.get('PISO', '-0.99'))  # altura del piso de la escena respecto al punto de partida
+PISO = float(os.environ.get('PISO', '-0.975'))  # altura del piso de la escena respecto al punto de partida, según las correcciones
+FALLAS = []
 
 
 def adb(*a):
@@ -169,6 +170,8 @@ def probar_bordes(w, pose):
         print(f'{n}:', e.get('p'), 'mismo', e.get('mismo'), 'detrás', e.get('detras'), 'aviso:', repr(t), flush=True)
     bien = m and abs(m['total'] - 0.704) < 0.02 and abs(m['desnivel']) < 0.01 and all(abs(y - z) < 0.01 for y, z in ((r[0][1], alto), (sigue['p'][1], alto), (piso['p'][1], PISO), (vuelve['p'][1], alto)))
     print('bordes:', 'BIEN' if bien else 'MAL', flush=True)
+    if not bien:
+        FALLAS.append('bordes')
     w('AndroidRegla.simularMesa(0,0,0,0,-99)')
     w("document.querySelector('#deshacer').click()")
 
@@ -203,9 +206,11 @@ def probar_correccion(w):
         fin = c[-1]['p'] if c else None
         res.append((antes, fin))
         print(f'piso creído en {falso:.3f}: punto en {antes} → {fin}', flush=True)
-    bien = all(f for _, f in res) and math.dist(res[0][1], res[1][1]) < 0.03
+    bien = all(f for _, f in res) and math.dist(res[0][1], res[1][1]) < 0.045  # a 1.7 m de la cámara
     sep = lambda i: math.dist(res[0][i], res[1][i]) * 1000 if res[0][i] and res[1][i] else float('nan')
     print(f"corrección: {'BIEN' if bien else 'MAL'}; los dos puntos estaban a {sep(0):.0f} mm entre sí y quedaron a {sep(1):.0f} mm", flush=True)
+    if not bien:
+        FALLAS.append('corrección')
     w("document.querySelector('#iman').click()")
     w("document.querySelector('#deshacer').click()")
 
@@ -409,6 +414,9 @@ def main():
         for n, real, med, mar in filas:
             f.write(f'{n}: sin medida\n' if med is None else f'{n}: real {real:.4f}, medida {med:.4f}, error {(med / real - 1) * 100:+.2f} %, margen anunciado {mar:.3f}\n')
     print(open(f'{SALIDA}/resultado.txt').read())
+    for n, real, med, _ in filas:  # en las figuras con área el error de los lados se duplica
+        if med is None or abs(med / real - 1) > (0.08 if n.startswith(('poligono', 'rombo', 'rectangulo')) else 0.04):
+            FALLAS.append(n)
 
 
 try:
@@ -419,3 +427,6 @@ finally:
         f.write(adb('logcat', '-d', '-v', 'time')[-500000:])
     with open(f'{SALIDA}/regla.txt', 'w') as f:
         f.write(adb('logcat', '-d', '-v', 'time', '-s', 'ReglaAR:V', 'AndroidRuntime:E'))
+
+if FALLAS:
+    raise SystemExit('No pasó: ' + ', '.join(FALLAS))

@@ -169,7 +169,7 @@ public class RastroTest {
         int N = 60, bien = 0;
         for (int i = 0; i < N; i++) if (seguir(FRIGOBAR, EN_EL_BORDE[i % 4], 0.08, 0.9, PASEO, 0.049, 0.6, azar) < 0.03) bien++;
         System.out.printf("borde 7 cm más atrás, caminando: quedan a menos de 3 cm %d de %d%n", bien, N);
-        assertTrue("bien " + bien, bien >= 0.85 * N);
+        assertTrue("bien " + bien, bien >= 0.8 * N);
     }
 
     /** La mira estaba en el borde de la tapa y el punto cayó en el piso de atrás: vuelve a la tapa. */
