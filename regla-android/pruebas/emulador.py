@@ -51,8 +51,8 @@ class Web:
                     t = json.load(urllib.request.urlopen('http://localhost:9333/json', timeout=5))
                     self.ws = websocket.create_connection(t[0]['webSocketDebuggerUrl'], suppress_origin=True, timeout=60)
                     self.n = 0
-                    self('''window.__E={};window.__M=null;window.__A=[];const o=Regla.nativo.bind(Regla);
-                            Regla.nativo=(t,d)=>{if(t==='estado')__E=d;if(t==='completa')__M=d;if(t==='aviso')__A.push(d.codigo);return o(t,d)};1''')
+                    self('''window.__E={};window.__M=null;window.__A=[];window.__C=[];const o=Regla.nativo.bind(Regla);
+                            Regla.nativo=(t,d)=>{if(t==='estado')__E=d;if(t==='completa')__M=d;if(t==='aviso')__A.push(d.codigo);if(t==='corrige')__C.push(d);return o(t,d)};1''')
                     return
                 except Exception as e:
                     print('depurador:', e)
@@ -152,6 +152,43 @@ def probar_bordes(w, pose):
     bien = m and abs(m['total'] - 0.704) < 0.02 and abs(m['desnivel']) < 0.01 and all(abs(y - z) < 0.01 for y, z in ((r[0][1], alto), (sigue['p'][1], alto), (piso['p'][1], PISO), (vuelve['p'][1], alto)))
     print('bordes:', 'BIEN' if bien else 'MAL', flush=True)
     w('AndroidRegla.simularMesa(0,0,0,0,-99)')
+    w("document.querySelector('#deshacer').click()")
+
+
+def probar_correccion(w):
+    """Fija la esquina de la alfombra creyendo que el piso está 12 % más abajo (y después, más arriba) de donde está, como
+    cuando la profundidad falla. Al mover la cámara el punto debe volver solo a su lugar."""
+    x0, z0 = ESQUINA
+    w("document.querySelector('#iman').click()")  # encendido: la esquina da un punto conocido
+    res = []
+    for falso in (PISO * 1.12, PISO * 0.88):
+        w("__M=null;document.querySelector('#cambiar').click();document.querySelector('#tablero2 [data-figura=nivel]').click()")
+        w("document.querySelector('#cambiar').click();document.querySelector('#tablero2 [data-figura=distancia]').click()")
+        w('__C=[];1')
+        def ir(x, z):
+            emu.setPhysicalModel(pb.PhysicalModelValue(target=pb.PhysicalModelValue.POSITION, value=pb.ParameterValue(data=[x, 0, z])))
+            emu.setPhysicalModel(pb.PhysicalModelValue(target=pb.PhysicalModelValue.ROTATION, value=pb.ParameterValue(data=[INC, 0, 0])))
+            w(f'AndroidRegla.simular({x},0,{z},{INC},{falso})')
+            time.sleep(2.4)
+        ir(x0, z0)
+        esperar(lambda: (w('__E') or {}).get('firme', 0) > 0.9, 10)
+        antes = (w('__E') or {}).get('p')
+        w("document.querySelector('#fijar').click()")
+        time.sleep(0.6)
+        captura(f'corrige-{len(res)}-a')
+        for dx in (-0.08, -0.16, -0.24, -0.32):
+            ir(x0 + dx, z0 + 0.1)
+        captura(f'corrige-{len(res)}-b')
+        c = w('__C') or []
+        for k in c:
+            print('  corrige', json.dumps(k), flush=True)
+        fin = c[-1]['p'] if c else None
+        res.append((antes, fin))
+        print(f'piso creído en {falso:.3f}: punto en {antes} → {fin}', flush=True)
+    bien = all(f for _, f in res) and math.dist(res[0][1], res[1][1]) < 0.03
+    sep = lambda i: math.dist(res[0][i], res[1][i]) * 1000 if res[0][i] and res[1][i] else float('nan')
+    print(f"corrección: {'BIEN' if bien else 'MAL'}; los dos puntos estaban a {sep(0):.0f} mm entre sí y quedaron a {sep(1):.0f} mm", flush=True)
+    w("document.querySelector('#iman').click()")
     w("document.querySelector('#deshacer').click()")
 
 
@@ -267,6 +304,7 @@ def main():
 
     probar_iman(w, pose)
     w("document.querySelector('#iman').click()")  # las medidas que siguen comparan la pose dictada, sin ayudas
+    probar_correccion(w)
     probar_bordes(w, pose)
     medir('distancia', [(-0.5, 0, 0, INC), (0.5, 0, 0, INC)], 'distancia-1m', 1.0)
     pose(0, 0, 0.7, INC)

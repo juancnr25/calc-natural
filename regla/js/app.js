@@ -213,6 +213,7 @@ function pintarMedir() {
   else if (!abierta) msg = 'Abriendo la cámara';
   else if (E.rastreo && E.rastreo !== 'ok') { msg = RASTREO[E.rastreo] || RASTREO.iniciando; alerta = E.rastreo !== 'iniciando'; }
   else if (!E.apunta) msg = k ? 'Apunta a una superficie' : 'Apunta a una superficie y mueve el celular de lado a lado';
+  else if (!k && E.paralaje < 0.04) msg = 'Mueve el celular unos centímetros a los lados y vuelve a apuntar';
   else if (E.cierra) msg = 'Fija para cerrar el polígono';
   else msg = PASOS[figura][Math.min(k, PASOS[figura].length - 1)];
   const hayPlano = pintarPlano(lista || alerta);
@@ -483,6 +484,7 @@ window.Regla = {
       pintarMedir();
     }
     else if (tipo === 'fijado') { vibrar('fijar'); E = { ...E, k: d.k, firme: 0 }; pintarMedir(); }
+    else if (tipo === 'completa' && d.afinada) { if (medida && arriba() === 'medir') { medida = d; pintarMedir(); } } // el motor corrigió un punto con imágenes nuevas
     else if (tipo === 'completa') { medida = d; E = { ...E, completa: true }; vibrar('listo'); pintarMedir(); }
     else if (tipo === 'fin') volverAlInicio();
     else if (tipo === 'volumen') { if (arriba() === 'medir' && !medida) motor.fijar(); }

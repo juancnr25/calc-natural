@@ -196,8 +196,8 @@ final class Geo {
         switch (tipo) {
             case "plano": case "cierre": k = 0.006; break;
             case "plomada": k = 0.008; break;
-            case "prolongado": case "profundidad": k = 0.015; break;
-            default: k = 0.02;
+            case "prolongado": case "profundidad": k = 0.03; break; // sin confirmar con otra vista; ver Rastro
+            default: k = 0.04;
         }
         return Math.sqrt(0.003 * 0.003 + 4 * sigma * sigma + k * k * lejos * lejos);
     }

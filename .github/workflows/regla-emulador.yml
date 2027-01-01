@@ -5,9 +5,10 @@ name: Probar Regla AR en emulador
 
 on:
   workflow_dispatch:
+  push: { branches: [regla-ar] } # TEMPORAL
 
 permissions:
-  contents: read
+  contents: write # TEMPORAL
 
 concurrency:
   group: regla-emulador
@@ -56,3 +57,9 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with: { name: prueba-emulador, path: salida }
+      - name: TEMPORAL dejar la salida en una rama
+        if: always()
+        run: |
+          mkdir -p salida && cd salida && git init -q -b regla-salida && git add -A
+          git -c user.name=ci -c user.email=ci@x commit -qm salida --allow-empty
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" regla-salida
