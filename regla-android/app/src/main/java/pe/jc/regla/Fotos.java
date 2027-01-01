@@ -36,7 +36,8 @@ final class Fotos {
     static Bitmap conPie(Context c, Bitmap foto, String principal, String detalle) {
         int w = foto.getWidth();
         float u = w / 393f;
-        int pie = Math.round(66 * u);
+        String[] lineas = detalle.split("\n");
+        int pie = Math.round((50 + 17 * lineas.length) * u);
         Bitmap r = Bitmap.createBitmap(w, foto.getHeight() + pie, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(r);
         cv.drawColor(0xFF000000);
@@ -51,8 +52,10 @@ final class Fotos {
         cv.drawText(principal, 16 * u, y + 30 * u, p);
         p.setTypeface(Typeface.createFromAsset(c.getAssets(), "fuentes/b612-400.ttf"));
         p.setColor(0xFFAEB7BC);
-        ajustar(p, detalle, 12 * u, w - 32 * u);
-        cv.drawText(detalle, 16 * u, y + 51 * u, p);
+        for (int i = 0; i < lineas.length; i++) {
+            ajustar(p, lineas[i], 12 * u, w - 32 * u);
+            cv.drawText(lineas[i], 16 * u, y + (51 + 17 * i) * u, p);
+        }
         foto.recycle();
         return r;
     }

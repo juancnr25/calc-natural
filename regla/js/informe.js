@@ -82,7 +82,7 @@ export function informes({ $, $$, esc, aj, guardarAjustes, cal, motor, abrir, vo
     luego();
   });
   const falta = () => { if (inf.items.length) return false; brindis('Elige al menos una medición'); $('#informe').scrollTop = 0; return true; };
-  const sellar = () => { inf.unidad = aj.unidad; inf.cal = { n: cal().n }; };
+  const sellar = () => { inf.unidad = aj.unidad; inf.pulgadas = aj.pulgadas && aj.unidad !== 'pie'; inf.cal = { n: cal().n }; };
   $('#form-informe').onsubmit = (e) => { e.preventDefault(); document.activeElement?.blur(); if (!falta()) pedirIA(); };
   $('#i-sin').onclick = () => { if (!falta()) armarSinIA(); };
   $('#i-ver').onclick = () => abrirRedaccion();

@@ -112,6 +112,45 @@ def probar_iman(w, pose):
         f.write(texto + '\n')
 
 
+def probar_bordes(w, pose):
+    """Mesa de 70 cm inventada sobre el piso, visible solo en la profundidad. Mide su ancho de borde a borde y comprueba
+    que los puntos quedan en la mesa, el aviso cuando la mira baja al piso y el botón para seguir el plano anterior."""
+    alto = -0.30
+    w(f'AndroidRegla.simularMesa(-0.35,0.35,-0.9,-0.05,{alto})')
+    w("__M=null;document.querySelector('#cambiar').click();document.querySelector('#tablero2 [data-figura=nivel]').click()")
+    w("document.querySelector('#cambiar').click();document.querySelector('#tablero2 [data-figura=distancia]').click()")
+    r = []
+    for x in (-0.352, 0.352):  # 2 mm por fuera del borde, como apunta una persona
+        pose(x, 0, 0, INC)
+        esperar(lambda: (w('__E') or {}).get('firme', 0) > 0.9, 10)
+        if r:
+            captura('mesa-borde')
+        r.append((w('__E') or {}).get('p'))
+        w("document.querySelector('#fijar').click()")
+        time.sleep(1)
+    m = w('__M') or {}
+    print('mesa: puntos', r, 'ancho', m.get('total'), 'desnivel', m.get('desnivel'), flush=True)
+    pose(0, 0, 0.9, INC)
+    captura('mesa-vista')
+    w("document.querySelector('#terminar').click()")
+    pose(-0.3, 0, 0, INC)
+    esperar(lambda: (w('__E') or {}).get('firme', 0) > 0.9, 10)
+    w("document.querySelector('#fijar').click()")
+    pose(0.6, 0, 0, INC)
+    e = w('__E') or {}
+    print('fuera de la mesa:', e.get('p'), 'detrás', e.get('detras'), e.get('hacia'), 'aviso:', w("document.querySelector('#plano').innerText"), flush=True)
+    captura('mesa-aviso')
+    w("document.querySelector('#plano button').click()")
+    time.sleep(2)
+    e = w('__E') or {}
+    print('tras igualar:', e.get('p'), 'mismo', e.get('mismo'), 'aviso:', w("document.querySelector('#plano').innerText"), flush=True)
+    captura('mesa-igualado')
+    bien = m and abs(m['total'] - 0.704) < 0.02 and abs(m['desnivel']) < 0.01 and abs(r[0][1] - alto) < 0.01 and abs(e['p'][1] - alto) < 0.01
+    print('bordes:', 'BIEN' if bien else 'MAL', flush=True)
+    w('AndroidRegla.simularMesa(0,0,0,0,-99)')
+    w("document.querySelector('#deshacer').click()")
+
+
 def probar_informe(w):
     """Crea un informe desde la pantalla: clave falsa contra el servidor real de Groq, armado sin IA, PDF y Word."""
     w("document.querySelector('#crear-informe').click()")
@@ -224,6 +263,7 @@ def main():
 
     probar_iman(w, pose)
     w("document.querySelector('#iman').click()")  # las medidas que siguen comparan la pose dictada, sin ayudas
+    probar_bordes(w, pose)
     medir('distancia', [(-0.5, 0, 0, INC), (0.5, 0, 0, INC)], 'distancia-1m', 1.0)
     pose(0, 0, 0.7, INC)
     captura('distancia-1m-vista')
@@ -239,8 +279,11 @@ def main():
     pose(0, 0, 0.6, INC)
     captura('rectangulo-vista')
     w("document.querySelector('#foto2').click()")
-    time.sleep(3)
-    captura('foto-aviso')
+    print('captura:', esperar(lambda: w("!document.querySelector('#h-captura').hidden"), 12))
+    time.sleep(1)
+    captura('captura')
+    w('Regla.atras()')
+    time.sleep(0.5)
     w("document.querySelector('#guardar').click()")
     esperar(lambda: w("!document.querySelector('#h-guardar').hidden"), 10)
     time.sleep(0.6)

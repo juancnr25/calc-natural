@@ -56,6 +56,8 @@ public class GeoTest {
 
     @Test public void textos() throws Exception {
         JSONArray a = casos().getJSONArray("textos"), b = casos().getJSONArray("areas");
+        JSONArray q = casos().getJSONArray("pulgadas");
+        for (int i = 0; i < q.length(); i++) { JSONObject c = q.getJSONObject(i); assertEquals(c.getString("t"), Geo.textoPulgadas(c.getDouble("m"))); }
         for (int i = 0; i < a.length(); i++) { JSONObject c = a.getJSONObject(i); assertEquals(c.getString("t"), Geo.textoLongitud(c.getDouble("m"), c.getString("u"))); }
         for (int i = 0; i < b.length(); i++) { JSONObject c = b.getJSONObject(i); assertEquals(c.getString("t"), Geo.textoArea(c.getDouble("m2"), c.getString("u"))); }
     }

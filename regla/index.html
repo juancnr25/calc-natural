@@ -48,23 +48,23 @@
       <button id="cambiar"><span id="cambiar-nombre"></span><svg><use href="#i-abajo"/></svg></button>
       <button class="redondo" id="linterna" aria-label="Linterna" aria-pressed="false" hidden><svg><use href="#i-linterna"/></svg></button>
     </div>
-    <div id="cifra"><span id="cifra-n">0</span><span id="cifra-u"></span><span id="cifra-m"></span></div>
+    <div id="cifra"><span id="cifra-n">0</span><span id="cifra-u"></span><span id="cifra-d"><b id="cifra-p"></b><span id="cifra-m"></span></span></div>
     <div id="detalle-vivo"></div>
   </div>
-  <div id="visor"><button class="redondo" id="iman" aria-label="Imán a esquinas y bordes" hidden><svg><use href="#i-iman"/></svg></button><div id="sobre"><div id="mensaje" role="status"></div><button id="terminar" class="secundario" hidden></button></div></div>
+  <div id="visor"><button class="redondo" id="iman" aria-label="Imán a esquinas y bordes" hidden><svg><use href="#i-iman"/></svg></button><div id="sobre"><div id="plano" role="status" hidden><span></span><button></button></div><div id="mensaje" role="status"></div><button id="terminar" class="secundario" hidden></button></div></div>
   <div id="mandos">
     <div class="fila" id="fila-apuntar">
-      <button class="redondo grande" id="deshacer" disabled aria-label="Deshacer el último punto"><svg><use href="#i-deshacer"/></svg></button>
+      <button class="redondo grande" id="deshacer" disabled aria-label="Deshacer el último punto"><svg><use href="#i-deshacer"/></svg><small>Deshacer</small></button>
       <button id="fijar" aria-label="Fijar punto">
         <svg viewBox="0 0 100 100"><circle class="pista" cx="50" cy="50" r="46"/><circle class="avance" cx="50" cy="50" r="46" pathLength="100"/></svg>
         <span><svg><use href="#i-mas"/></svg></span>
       </button>
-      <button class="redondo grande" id="foto" aria-label="Sacar foto con la medida"><svg><use href="#i-camara"/></svg></button>
+      <button class="redondo grande" id="foto" aria-label="Captura con la línea y la medida"><svg><use href="#i-camara"/></svg><small>Captura</small></button>
     </div>
     <div class="fila" id="fila-listo" hidden>
-      <button class="redondo grande" id="deshacer2" aria-label="Deshacer el último punto"><svg><use href="#i-deshacer"/></svg></button>
+      <button class="redondo grande" id="deshacer2" aria-label="Deshacer el último punto"><svg><use href="#i-deshacer"/></svg><small>Deshacer</small></button>
       <button class="principal" id="guardar">Guardar</button>
-      <button class="redondo grande" id="foto2" aria-label="Sacar foto con la medida"><svg><use href="#i-camara"/></svg></button>
+      <button class="redondo grande" id="foto2" aria-label="Captura con la línea y la medida"><svg><use href="#i-camara"/></svg><small>Captura</small></button>
     </div>
   </div>
 </div>
@@ -95,6 +95,7 @@
   </header>
   <section>
     <div class="opcion col"><b>Unidad</b><div class="segmento" data-ajuste="unidad"><button data-v="auto">Automática</button><button data-v="m">m</button><button data-v="cm">cm</button><button data-v="pie">pies</button></div></div>
+    <label class="opcion"><span><b>Mostrar también pulgadas</b><small>Junto a cada longitud, en fracciones de 1/8.</small></span><input type="checkbox" class="llave" data-ajuste="pulgadas"></label>
     <div class="opcion col"><b>Lectura</b><small>Más muestras dan un punto más firme y piden sostener el celular por más tiempo.</small><div class="segmento" data-ajuste="muestras"><button data-v="8">Rápida</button><button data-v="14">Normal</button><button data-v="28">Precisa</button></div></div>
     <label class="opcion solo-apk"><span><b>Imán</b><small>La mira se pega a la esquina o al borde más cercano.</small></span><input type="checkbox" class="llave" data-ajuste="iman"></label>
     <label class="opcion solo-apk"><span><b>Lupa</b><small>Muestra ampliado lo que está bajo la mira.</small></span><input type="checkbox" class="llave" data-ajuste="lupa"></label>
@@ -197,6 +198,14 @@
   <p id="e-texto" role="status"></p>
   <div id="e-botones" class="apilados"><button class="principal" id="e-otra">Intentar otra vez</button><button class="secundario" id="e-sin">Armar sin IA</button><button class="secundario" id="e-config">Configurar la IA</button></div>
   <button class="secundario" id="e-cancelar" data-cerrar>Cancelar</button>
+</div></div>
+<div class="velo" id="h-captura" hidden><div class="hoja">
+  <h2>Captura guardada</h2>
+  <img id="k-imagen" alt="Captura con la línea y la medida">
+  <p id="k-texto"></p>
+  <p class="error" id="k-aviso" hidden>La medida no entra completa en la imagen. Aléjate un poco y repite la captura.</p>
+  <button class="principal" id="k-compartir">Compartir</button>
+  <button class="secundario" data-cerrar>Seguir midiendo</button>
 </div></div>
 <div class="velo" id="h-archivo" hidden><div class="hoja">
   <h2>Informe listo</h2>

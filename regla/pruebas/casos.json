@@ -21,6 +21,10 @@
     {"nombre":"iman al primer vertice del poligono","figura":"poligono","pts":[[0,0,-2],[1,0,-2],[1,0,-3]],"rayo":{"o":[0,1.5,0],"d":[0.005,-0.6,-0.8]},"p":[0,0,-2],"tipo":"cierre"},
     {"nombre":"primer punto sin superficie no apunta a nada","figura":"distancia","pts":[],"rayo":{"o":[0,1.5,0],"d":[0,0,-1]},"p":null}
   ],
+  "pulgadas": [
+    { "m": 0, "t": "0\"" }, { "m": 0.003175, "t": "1/8\"" }, { "m": 0.0254, "t": "1\"" }, { "m": 0.844, "t": "33 1/4\"" },
+    { "m": 0.348, "t": "13 3/4\"" }, { "m": 0.0253, "t": "1\"" }, { "m": 1, "t": "39 3/8\"" }, { "m": 10, "t": "393 3/4\"" }, { "m": -0.1, "t": "-3 7/8\"" }
+  ],
   "textos": [
     {"m":0.0473,"u":"auto","t":"4.7 cm"},
     {"m":0.9996,"u":"auto","t":"1.00 m"},

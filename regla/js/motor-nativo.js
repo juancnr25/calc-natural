@@ -8,8 +8,10 @@ export function motorNativo() {
     iniciar: (f) => A.iniciar(f),
     parar: () => A.parar(),
     visor: (r) => A.visor(r.x, r.y, r.width, r.height),
-    ajustes: (a, cal) => A.ajustes(a.unidad, cal.factor, cal.error, a.muestras, a.volumen),
+    ajustes: (a, cal) => { A.ajustes(a.unidad, cal.factor, cal.error, a.muestras, a.volumen); A.pulgadas(a.pulgadas && a.unidad !== 'pie'); },
     ayudas: (a) => A.ayudas(a.iman, a.lupa),
+    /** 0: automático, 1: seguir el plano del punto anterior, 2: tomar lo que se ve detrás. */
+    plano: (m) => A.plano(m),
     figura: (f) => A.figura(f),
     fijar: () => A.fijar(),
     deshacer: () => A.deshacer(),

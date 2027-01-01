@@ -1,6 +1,6 @@
 /* Parte de los informes que no depende de la pantalla ni de internet: qué datos salen, qué resultado da cada
    exigencia, el informe sin IA y la revisión de lo que escribió la IA. */
-import { FIGURAS, LINEALES, textoLongitud, textoArea, junta, margenArea } from './geometria.js';
+import { FIGURAS, LINEALES, textoLongitud, textoArea, textoPulgadas, junta, margenArea } from './geometria.js';
 
 export const TIPOS = {
   verificacion: { n: 'Verificación', guia: 'Es una verificación de medidas. Centra los resultados y las conclusiones en si cada medida cumple su exigencia.' },
@@ -192,7 +192,7 @@ export function bloques(inf, u) {
   const conEx = inf.items.some((i) => exigencia(i, u));
   b.push(['tabla', ['Medición', 'Valor', 'Margen'].concat(conEx ? ['Exigencia', 'Resultado'] : []), inf.items.flatMap((it) => {
     const g = magnitudes(it.m), x = exigencia(it, u), ver = inf.tipo === 'metrado' ? g : x && x.g.id !== g[0].id ? [g[0], x.g] : [g[0]];
-    return ver.map((y, i) => [i ? '' : it.m.nombre, `${y.nombre}: ${textoDe(y, u)}`, margenDe(y, u)].concat(conEx ? (x && x.g.id === y.id ? [x.limite, x.veredicto] : ['', '']) : []));
+    return ver.map((y, i) => [i ? '' : it.m.nombre, `${y.nombre}: ${textoDe(y, u)}${inf.pulgadas && !y.area ? ` (${textoPulgadas(y.valor)})` : ''}`, margenDe(y, u)].concat(conEx ? (x && x.g.id === y.id ? [x.limite, x.veredicto] : ['', '']) : []));
   })]);
   if (inf.tipo === 'metrado' && totales(inf.items, u).length) b.push(['pares', totales(inf.items, u)]);
   h('Resultados'); texto(inf.textos.resultados);

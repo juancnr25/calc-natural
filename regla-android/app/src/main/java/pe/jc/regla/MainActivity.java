@@ -239,10 +239,11 @@ public class MainActivity extends Activity implements Motor.Oyente {
     @Override public void evento(String tipo, JSONObject datos) { runOnUiThread(() -> { if (midiendo) js(tipo, datos.toString()); }); }
 
     @Override public void foto(Bitmap imagen, JSONObject medida) {
-        runOnUiThread(() -> web.evaluateJavascript("JSON.stringify(Regla.pieDeFoto())", r -> tareas.execute(() -> guardarFoto(imagen, r))));
+        boolean cabe = medida == null || medida.optBoolean("cabe", true);
+        runOnUiThread(() -> web.evaluateJavascript("JSON.stringify(Regla.pieDeFoto())", r -> tareas.execute(() -> guardarFoto(imagen, r, cabe))));
     }
 
-    private void guardarFoto(Bitmap imagen, String textos) {
+    private void guardarFoto(Bitmap imagen, String textos, boolean cabe) {
         try {
             JSONObject t = new JSONObject((String) new org.json.JSONTokener(textos).nextValue());
             Bitmap b = Fotos.conPie(this, imagen, t.getString("principal"), t.getString("detalle"));
@@ -250,7 +251,7 @@ public class MainActivity extends Activity implements Motor.Oyente {
             Fotos.guardar(this, b, nombre);
             b.recycle();
             boolean galeria = Fotos.aGaleria(this, nombre);
-            runOnUiThread(() -> js("foto", "{\"archivo\":\"" + nombre + "\",\"galeria\":" + galeria + "}"));
+            runOnUiThread(() -> js("foto", "{\"archivo\":\"" + nombre + "\",\"galeria\":" + galeria + ",\"cabe\":" + cabe + "}"));
         } catch (Exception e) {
             Log.e("ReglaAR", "foto", e);
             runOnUiThread(() -> js("foto", "{\"error\":true}"));
@@ -290,7 +291,11 @@ public class MainActivity extends Activity implements Motor.Oyente {
             volumenFija = volumen;
             motor.ajustes(unidad, factor, error, muestras);
         }
+        /** Agrega las pulgadas al rótulo de la línea. */
+        @JavascriptInterface public void pulgadas(boolean si) { motor.pulgadas(si); }
         @JavascriptInterface public void ayudas(boolean iman, boolean lupa) { motor.ayudas(iman, lupa); }
+        /** 0: automático, 1: seguir el plano del punto anterior, 2: tomar la superficie que se ve detrás. */
+        @JavascriptInterface public void plano(int modo) { motor.plano(modo); }
         @JavascriptInterface public void figura(String f) { motor.figura(f); }
         @JavascriptInterface public void fijar() { motor.fijar(); }
         @JavascriptInterface public void deshacer() { motor.deshacer(); }
@@ -301,8 +306,11 @@ public class MainActivity extends Activity implements Motor.Oyente {
 
         /** Solo hace algo en la compilación de pruebas. */
         @JavascriptInterface public void simular(double x, double y, double z, double inclinacion, double piso) {
-            if (motor.ligero) motor.simulada = new double[]{x, y, z, inclinacion, piso};
+            if (motor.ligero) motor.simulada = mesa == null ? new double[]{x, y, z, inclinacion, piso} : new double[]{x, y, z, inclinacion, piso, mesa[0], mesa[1], mesa[2], mesa[3], mesa[4]};
         }
+        private double[] mesa;
+        /** Mesa inventada entre (x0, z0) y (x1, z1), a la altura dada. Vale desde la próxima pose. */
+        @JavascriptInterface public void simularMesa(double x0, double x1, double z0, double z1, double altura) { mesa = altura < -90 ? null : new double[]{x0, x1, z0, z1, altura}; }
 
         @JavascriptInterface public void vibrar(String tipo) {
             Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);

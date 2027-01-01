@@ -27,7 +27,7 @@ const repositorio = (tienda) => ({
 export const Mediciones = repositorio('mediciones'), Informes = repositorio('informes');
 
 const CLAVE = 'regla-ar.ajustes';
-const PREDETERMINADOS = { unidad: 'auto', muestras: 14, vibrar: true, volumen: true, fotoAlGuardar: true, girarFoto: false, iman: true, lupa: true, figura: 'distancia', cinta: [], conteo: {},
+const PREDETERMINADOS = { unidad: 'auto', pulgadas: true, muestras: 14, vibrar: true, volumen: true, fotoAlGuardar: true, girarFoto: false, iman: true, lupa: true, figura: 'distancia', cinta: [], conteo: {},
   ia: { prov: 'groq', claves: {}, modelo: {} }, quien: { autor: '', cargo: '', empresa: '' } };
 export function leerAjustes() {
   try { return { ...PREDETERMINADOS, ...JSON.parse(localStorage.getItem(CLAVE) || '{}') }; } catch { return { ...PREDETERMINADOS }; }

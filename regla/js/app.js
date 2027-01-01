@@ -1,17 +1,18 @@
-import { FIGURAS, LINEALES, textoLongitud, textoArea, junta, calibrar, margenArea } from './geometria.js';
+import { FIGURAS, LINEALES, textoLongitud, textoArea, textoPulgadas, junta, calibrar, margenArea } from './geometria.js';
 import { croquis } from './croquis.js';
 import { Mediciones, Informes, leerAjustes, guardarAjustes } from './almacen.js';
 import { motorNativo } from './motor-nativo.js';
 import { motorXR } from './motor-xr.js';
 import { informes } from './informe.js';
 
-export const VERSION = '3.1';
+export const VERSION = '3.2';
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const aj = leerAjustes();
 let cal = calibrar(aj.cinta);
 const motor = window.AndroidRegla ? motorNativo() : motorXR((tipo, d) => Regla.nativo(tipo, d), () => aj);
+const P = (m) => (aj.pulgadas && aj.unidad !== 'pie' ? textoPulgadas(m) : ''), LP = (m) => L(m) + (P(m) && ` (${P(m)})`);
 const L = (m) => junta(textoLongitud(m, aj.unidad)), A = (m2) => junta(textoArea(m2, aj.unidad));
 const esLineal = (f) => LINEALES.includes(f);
 
@@ -183,18 +184,18 @@ function pintarMedir() {
   const lista = !!medida, k = E.k || 0, d = medida || E, vivo = !lista && k > 0 && E.apunta;
   const caja = $('#medir');
   caja.className = 'pantalla ' + (lista ? 'lista' : vivo ? 'vivo' : 'libre');
-  let n = '', u = '', m = '';
+  let n = '', u = '', m = '', pu = '';
   if (lista) {
     const t = principal({ ...medida, figura });
-    [n, u] = partes(t); m = margen({ ...medida, figura });
+    [n, u] = partes(t); m = margen({ ...medida, figura }); if (esLineal(figura)) pu = P(medida.total);
   } else if (vivo) {
-    const t = textoLongitud(figura === 'ruta' || esLineal(figura) ? E.total : E.tramo, aj.unidad);
-    [n, u] = partes(t); m = E.margen ? '± ' + L(E.margen) : '';
+    const x = esLineal(figura) ? E.total : E.tramo, t = textoLongitud(x, aj.unidad);
+    pu = P(x); [n, u] = partes(t); m = E.margen ? '± ' + L(E.margen) : '';
   } else if (E.apunta && !k) {
     const t = textoLongitud(E.lejos, aj.unidad);
     [n, u] = partes(t); m = 'hasta la mira';
   }
-  $('#cifra-n').textContent = n; $('#cifra-u').textContent = u; $('#cifra-m').textContent = m;
+  $('#cifra-n').textContent = n; $('#cifra-u').textContent = u; $('#cifra-m').textContent = m; $('#cifra-p').textContent = pu;
   const dv = lista || vivo ? detalles(d, lista) : '';
   if (dv !== firma) { $('#detalle-vivo').innerHTML = dv; firma = dv; }
 
@@ -214,10 +215,31 @@ function pintarMedir() {
   else if (!E.apunta) msg = k ? 'Apunta a una superficie' : 'Apunta a una superficie y mueve el celular de lado a lado';
   else if (E.cierra) msg = 'Fija para cerrar el polígono';
   else msg = PASOS[figura][Math.min(k, PASOS[figura].length - 1)];
+  const hayPlano = pintarPlano(lista || alerta);
   const c = $('#mensaje');
+  c.hidden = hayPlano;
   if (c.textContent !== msg) c.textContent = msg;
   c.classList.toggle('alerta', alerta);
 }
+/* Aviso de que el punto cae en una superficie que está detrás del plano del punto anterior */
+let planoVisto = 0;
+function pintarPlano(oculto) {
+  const p = $('#plano'), lejos = E.detras > 0.04, ahora = Date.now();
+  if (oculto || !E.apunta || !E.k) { planoVisto = 0; p.hidden = true; return false; }
+  if (E.mismo || lejos) {
+    if (!planoVisto) vibrar('tecla');
+    planoVisto = ahora;
+    const t = E.mismo ? 'Sigue el plano del punto anterior' : `Este punto queda ${L(E.detras)} ${{ abajo: 'más abajo que', arriba: 'más arriba que', atras: 'por detrás de' }[E.hacia] || 'por detrás de'}l anterior`.replace('quel', 'que el');
+    const b = E.mismo ? 'Tomar el fondo' : 'Igualar';
+    if (p.firstChild.textContent !== t) p.firstChild.textContent = t;
+    if (p.lastChild.textContent !== b) p.lastChild.textContent = b;
+    p.dataset.modo = E.mismo ? 2 : 1;
+  }
+  p.hidden = ahora - planoVisto > 500; // la profundidad parpadea en los bordes: el aviso no
+  return !p.hidden;
+}
+$('#plano').lastChild.onclick = () => { motor.plano(+$('#plano').dataset.modo); vibrar('toque'); };
+
 /** El margen de un área va en la misma unidad que el área, para compararlos de un vistazo. */
 const margen = (m) => {
   if (esLineal(m.figura)) return '± ' + L(m.margen);
@@ -252,9 +274,19 @@ function pedirFoto() { motor.foto(); }
 function descartarFoto() { if (foto) motor.borrarFoto(foto); foto = null; }
 function pieDeFoto() {
   const f = FIGURAS[figura].nombre, m = medida;
-  const p = !m ? f : esLineal(figura) ? L(m.total) : `${A(m.area)}  perímetro ${L(m.total)}`;
-  return { principal: p, detalle: [f, m && 'margen ' + margen(m), fecha(Date.now())].filter(Boolean).join(', ') };
+  const p = !m ? f : esLineal(figura) ? [L(m.total), P(m.total)].filter(Boolean).join('   ') : `${A(m.area)}  perímetro ${L(m.total)}`;
+  const medidas = m && figura === 'distancia' && Math.abs(m.desnivel) > 0.02 ? `Horizontal ${L(m.horizontal)}, desnivel ${L(Math.abs(m.desnivel))}` : m && !esLineal(figura) ? `Lados ${m.lados.slice(0, figura === 'rectangulo' ? 2 : figura === 'cuadrado' || figura === 'rombo' ? 1 : 6).map(LP).join(', ')}` : '';
+  return { principal: p, detalle: [[f, m && 'margen ' + margen(m), fecha(Date.now())].filter(Boolean).join(', '), medidas].filter(Boolean).join('\n') };
 }
+
+function verCaptura(d) {
+  vibrar('toque');
+  $('#k-imagen').src = motor.urlFoto(foto);
+  $('#k-texto').textContent = (d.galeria ? 'Está en tu galería, álbum Regla AR.' : '') + (medida ? ' Si guardas la medición, queda adjunta.' : '');
+  $('#k-aviso').hidden = d.cabe !== false;
+  if ($('#h-captura').hidden) abrir('h-captura');
+}
+$('#k-compartir').onclick = () => Promise.resolve(motor.compartir(foto, medida ? resumen({ ...medida, figura, nombre: FIGURAS[figura].nombre, fecha: Date.now() }) : 'Regla AR')).catch(() => brindis('Este navegador no permite compartir'));
 
 /* Guardar */
 $('#guardar').onclick = async () => {
@@ -298,15 +330,16 @@ async function verFicha(id) {
   const t = principal(F);
   $('#f-valor').innerHTML = `${t.n}${t.u === '"' ? '"' : `<small>${t.u}</small>`}`;
   const filas = [['Figura', FIGURAS[F.figura].nombre], ['Margen estimado', margen(F)]];
-  if (F.figura === 'distancia' && Math.abs(F.desnivel) > 0.02) filas.push(['Horizontal', L(F.horizontal)], ['Desnivel', L(Math.abs(F.desnivel))], ['Pendiente', `${pendiente(F).toFixed(1)} % (${(Math.atan2(Math.abs(F.desnivel), F.horizontal) * 180 / Math.PI).toFixed(1)}°)`]);
-  if (F.figura === 'nivel') filas.push(['Desnivel descontado', L(Math.abs(F.desnivel))]);
-  if (F.figura === 'ruta') F.lados.forEach((l, i) => filas.push(['Tramo ' + (i + 1), L(l)]));
+  if (esLineal(F.figura) && P(F.total)) filas.splice(1, 0, ['En pulgadas', P(F.total)]);
+  if (F.figura === 'distancia' && Math.abs(F.desnivel) > 0.02) filas.push(['Horizontal', LP(F.horizontal)], ['Desnivel', LP(Math.abs(F.desnivel))], ['Pendiente', `${pendiente(F).toFixed(1)} % (${(Math.atan2(Math.abs(F.desnivel), F.horizontal) * 180 / Math.PI).toFixed(1)}°)`]);
+  if (F.figura === 'nivel') filas.push(['Desnivel descontado', LP(Math.abs(F.desnivel))]);
+  if (F.figura === 'ruta') F.lados.forEach((l, i) => filas.push(['Tramo ' + (i + 1), LP(l)]));
   if (!esLineal(F.figura)) {
     const par = ['rectangulo', 'cuadrado', 'rombo'].includes(F.figura);
-    F.lados.slice(0, F.figura === 'rectangulo' ? 2 : par ? 1 : undefined).forEach((l, i) => filas.push([par && F.figura !== 'rectangulo' ? 'Lado' : 'Lado ' + (i + 1), L(l)]));
-    filas.push(['Perímetro', L(F.total)]);
-    if (F.figura === 'rombo') filas.push(['Diagonales', F.diagonales.map(L).join(' y ')]);
-    else if (par) filas.push(['Diagonal', L(F.diagonales[0])]);
+    F.lados.slice(0, F.figura === 'rectangulo' ? 2 : par ? 1 : undefined).forEach((l, i) => filas.push([par && F.figura !== 'rectangulo' ? 'Lado' : 'Lado ' + (i + 1), LP(l)]));
+    filas.push(['Perímetro', LP(F.total)]);
+    if (F.figura === 'rombo') filas.push(['Diagonales', F.diagonales.map(LP).join(' y ')]);
+    else if (par) filas.push(['Diagonal', LP(F.diagonales[0])]);
     if (F.angulos?.length && !['rectangulo', 'cuadrado'].includes(F.figura)) filas.push(['Ángulos', F.angulos.slice(0, F.figura === 'rombo' ? 2 : 8).map((a) => a.toFixed(0) + '°').join('  ')]);
   }
   if (Math.abs(F.factor - 1) > 1e-4) filas.push(['Corrección de escala', ((F.factor - 1) * 100).toFixed(2) + ' %']);
@@ -337,10 +370,10 @@ async function liberarFoto(f) {
   if (typeof f !== 'string' || !a.concat(...b.map((i) => i.items.map((x) => x.m))).some((m) => m.foto === f)) motor.borrarFoto(f);
 }
 function resumen(m) {
-  const l = [`${m.nombre}: ${junta(principal(m))} (${margen(m)})`];
-  if (!esLineal(m.figura)) l.push(`Lados: ${m.lados.map(L).join(', ')}`, `Perímetro: ${L(m.total)}`);
-  if (m.figura === 'ruta') l.push(`Tramos: ${m.lados.map(L).join(', ')}`);
-  if (m.figura === 'distancia' && Math.abs(m.desnivel) > 0.02) l.push(`Horizontal: ${L(m.horizontal)}, desnivel: ${L(Math.abs(m.desnivel))}`);
+  const l = [`${m.nombre}: ${junta(principal(m))}${esLineal(m.figura) && P(m.total) ? ` = ${P(m.total)}` : ''} (${margen(m)})`];
+  if (!esLineal(m.figura)) l.push(`Lados: ${m.lados.map(LP).join(', ')}`, `Perímetro: ${LP(m.total)}`);
+  if (m.figura === 'ruta') l.push(`Tramos: ${m.lados.map(LP).join(', ')}`);
+  if (m.figura === 'distancia' && Math.abs(m.desnivel) > 0.02) l.push(`Horizontal: ${LP(m.horizontal)}, desnivel: ${LP(Math.abs(m.desnivel))}`);
   return l.concat(fecha(m.fecha) + ', Regla AR').join('\n');
 }
 $('#f-compartir').onclick = () => Promise.resolve(motor.compartir(F.foto, resumen(F))).catch(() => brindis('Este navegador no permite compartir'));
@@ -399,8 +432,8 @@ $('#ajustes').addEventListener('click', (e) => {
 $$('.llave').forEach((c) => c.addEventListener('change', () => { aj[c.dataset.ajuste] = c.checked; guardarAjustes(aj); }));
 
 $('#exportar').onclick = async () => {
-  const n = (x) => (x ?? 0).toFixed(4), t = [['fecha', 'nombre', 'figura', 'longitud_m', 'area_m2', 'margen_m', 'lados_m', 'horizontal_m', 'desnivel_m', 'correccion']];
-  for (const m of await Mediciones.todas()) t.push([new Date(m.fecha - new Date(m.fecha).getTimezoneOffset() * 6e4).toISOString().slice(0, 19).replace('T', ' '), m.nombre, FIGURAS[m.figura].nombre, n(m.total), n(m.area), n(m.margen), m.lados.map(n).join(' | '), n(m.horizontal), n(m.desnivel), n(m.factor)]);
+  const n = (x) => (x ?? 0).toFixed(4), t = [['fecha', 'nombre', 'figura', 'longitud_m', 'area_m2', 'margen_m', 'lados_m', 'horizontal_m', 'desnivel_m', 'correccion', 'longitud_pulg']];
+  for (const m of await Mediciones.todas()) t.push([new Date(m.fecha - new Date(m.fecha).getTimezoneOffset() * 6e4).toISOString().slice(0, 19).replace('T', ' '), m.nombre, FIGURAS[m.figura].nombre, n(m.total), n(m.area), n(m.margen), m.lados.map(n).join(' | '), n(m.horizontal), n(m.desnivel), n(m.factor), (m.total / 0.0254).toFixed(2)]);
   const csv = '\ufeff' + t.map((f) => f.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
   const d = await motor.guardarArchivo(`mediciones-${new Date().toLocaleDateString('sv')}.csv`, 'text/csv', csv);
   brindis(d ? `CSV guardado en ${d}` : 'No se pudo guardar el CSV');
@@ -434,7 +467,7 @@ window.Regla = {
       if ($('#medir').hidden) { motor.borrarFoto(d.archivo); return; }
       descartarFoto();
       foto = d.archivo;
-      if (esperaFoto) esperaFoto(); else { vibrar('toque'); brindis(d.galeria ? 'Foto en la galería, álbum Regla AR' : 'Foto lista. Se adjunta al guardar'); }
+      if (esperaFoto) esperaFoto(); else verCaptura(d);
       return;
     }
     if ($('#medir').hidden) return;

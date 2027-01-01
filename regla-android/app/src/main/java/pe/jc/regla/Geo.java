@@ -219,6 +219,14 @@ final class Geo {
         return s + String.format(Locale.US, "%.2f m", a);
     }
 
+    private static final String[] OCTAVOS = {"", "1/8", "1/4", "3/8", "1/2", "5/8", "3/4", "7/8"};
+    /** Pulgadas con fracciones de 1/8, como las marca una cinta métrica. */
+    static String textoPulgadas(double m) {
+        long n = Math.round(Math.abs(m) / 0.0254 * 8), e = n / 8;
+        String f = OCTAVOS[(int) (n % 8)];
+        return (m < 0 && n > 0 ? "-" : "") + (e > 0 || f.isEmpty() ? e : "") + (e > 0 && !f.isEmpty() ? " " : "") + f + "\"";
+    }
+
     static String textoArea(double m2, String u) {
         if (u.equals("pie")) return String.format(Locale.US, "%.1f pie²", m2 / 0.09290304);
         if (u.equals("cm") || (u.equals("auto") && m2 < 0.1)) return String.format(Locale.US, "%.0f cm²", m2 * 1e4);

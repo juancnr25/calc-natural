@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Typeface;
+import android.media.Image;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.opengl.GLES20;
@@ -28,6 +29,7 @@ import com.google.ar.core.Session;
 import com.google.ar.core.Trackable;
 import com.google.ar.core.TrackingState;
 import com.google.ar.core.exceptions.CameraNotAvailableException;
+import com.google.ar.core.exceptions.NotYetAvailableException;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -35,6 +37,7 @@ import org.json.JSONObject;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
@@ -63,25 +66,28 @@ final class Motor implements GLSurfaceView.Renderer {
 
     /**
      * Solo para la prueba en emulador, que no tiene potencia para el rastreo de ARCore: cámara chica y pose dictada
-     * desde afuera {x, y, z, inclinación en grados, altura del piso}. En la app publicada queda en false.
+     * desde afuera {x, y, z, inclinación en grados, altura del piso}. Con cinco números más {x0, x1, z0, z1, altura} agrega una
+     * mesa que solo se ve en la profundidad, sin plano detectado. En la app publicada queda en false.
      */
     boolean ligero;
     volatile double[] simulada;
 
     private Session sesion;
-    private boolean activa, geometria, linterna, hayLinterna;
+    private boolean activa, geometria, linterna, hayLinterna, profundo;
     private int ancho, alto;
 
     // ajustes que llegan desde la interfaz
     private volatile String unidad = "auto";
     private volatile double factor = 1, errorEscala = 0.01;
-    private volatile boolean conIman = true, conLupa = true;
+    private volatile boolean conIman = true, conLupa = true, conPulgadas = true;
 
     // estado de la medición (solo hilo de GL)
     private String figura = "distancia";
     private static final class Fijo {
         final Anchor ancla;
         final double[] p;
+        double[] n = {0, 1, 0};  // inclinación de la superficie donde quedó
+        Trackable quien;         // plano detectado al que pertenece, si lo hay
         Fijo(Anchor a, double[] p) { ancla = a; this.p = p; }
         double[] donde() { if (ancla == null) return p; Pose q = ancla.getPose(); return Geo.v(q.tx(), q.ty(), q.tz()); }
         void soltar() { if (ancla != null) ancla.detach(); }
@@ -92,7 +98,6 @@ final class Motor implements GLSurfaceView.Renderer {
     private boolean cerrada;
     private Geo.Figura congelada;
     private double margenFinal;
-    private Trackable tocado;
     private boolean fotoPedida;
     private long ultimoEstado, inicio;
     private final float[] vista = new float[16], proy = new float[16], vp = new float[16], inv = new float[16];
@@ -118,6 +123,8 @@ final class Motor implements GLSurfaceView.Renderer {
                     c.setLightEstimationMode(Config.LightEstimationMode.DISABLED);
                     c.setDepthMode(!ligero && s.isDepthModeSupported(Config.DepthMode.AUTOMATIC) ? Config.DepthMode.AUTOMATIC : Config.DepthMode.DISABLED);
                     s.configure(c);
+                    profundo = c.getDepthMode() == Config.DepthMode.AUTOMATIC;
+                    coincide = discrepa = 0;
                 } catch (Exception e) { s.close(); throw e; }
                 sesion = s;
                 hayLinterna = tieneLinterna(s);
@@ -178,6 +185,7 @@ final class Motor implements GLSurfaceView.Renderer {
         this.errorEscala = error;
         ordenes.add(() -> pulso.capacidad(muestras));
     }
+    void pulgadas(boolean si) { conPulgadas = si; }
     void ayudas(boolean iman, boolean lupa) { conIman = iman; conLupa = lupa; }
     void figura(String f) { ordenes.add(() -> { vaciar(); figura = f; }); }
     void nueva() { ordenes.add(this::vaciar); }
@@ -188,11 +196,14 @@ final class Motor implements GLSurfaceView.Renderer {
             congelada = null;
             if (cerrada) { cerrada = false; return; }
             int i = anclas.size() - 1;
+            modoPlano = Relieve.AUTO;
             if (i < 0) return;
             anclas.remove(i).soltar();
             margenes.remove(i);
         });
     }
+    /** Relieve.AUTO, FIJO (seguir el plano del punto anterior) o LIBRE (tomar lo que se ve detrás). Vale para el punto que se está apuntando. */
+    void plano(int modo) { ordenes.add(() -> { modoPlano = modo; soltarIman(); pulso.limpiar(); }); }
     void foto() { ordenes.add(() -> fotoPedida = true); }
     void linterna(boolean on) {
         ordenes.add(() -> {
@@ -212,6 +223,7 @@ final class Motor implements GLSurfaceView.Renderer {
         congelada = null;
         fotoPedida = false;
         normal = Geo.v(0, 1, 0);
+        modoPlano = Relieve.AUTO;
         soltarIman();
         pulso.limpiar();
     }
@@ -252,7 +264,10 @@ final class Motor implements GLSurfaceView.Renderer {
         }
         Fijo a = anclar(p);
         if (a == null) { aviso("sin_rastreo"); return; }
-        if (anclas.isEmpty()) normal = Geo.enderezar(mira.n);
+        a.n = Geo.enderezar(mira.n);
+        a.quien = elegida == null ? null : (Trackable) elegida.quien;
+        modoPlano = Relieve.AUTO;
+        if (anclas.isEmpty()) normal = a.n;
         anclas.add(a);
         margenes.add(margenMira());
         soltarIman();
@@ -267,9 +282,9 @@ final class Motor implements GLSurfaceView.Renderer {
         if (simulada != null) return new Fijo(null, p);
         Pose pose = Pose.makeTranslation((float) p[0], (float) p[1], (float) p[2]);
         // pegado a la superficie detectada, el punto se corrige junto con ella
-        boolean pegado = mira.tipo.equals("plano") || mira.tipo.equals("profundidad") || mira.tipo.equals("punto");
-        if (pegado && tocado != null && tocado.getTrackingState() == TrackingState.TRACKING && anclas.size() < 2) {
-            try { return new Fijo(tocado.createAnchor(pose), p); } catch (Exception e) { Log.w("ReglaAR", "ancla en superficie", e); }
+        Trackable t = mira.tipo.equals("plano") && elegida != null ? (Trackable) elegida.quien : null;
+        if (t != null && t.getTrackingState() == TrackingState.TRACKING && anclas.size() < 2) {
+            try { return new Fijo(t.createAnchor(pose), p); } catch (Exception e) { Log.w("ReglaAR", "ancla en superficie", e); }
         }
         try { return new Fijo(sesion.createAnchor(pose), p); } catch (Exception e) { Log.w("ReglaAR", "ancla", e); return null; }
     }
@@ -367,7 +382,7 @@ final class Motor implements GLSurfaceView.Renderer {
         double[] sim = simulada;
         boolean sigue = sim != null || cam.getTrackingState() == TrackingState.TRACKING;
         mira = null;
-        tocado = null;
+        elegida = null;
         if (sigue) {
             if (sim == null) cam.getViewMatrix(vista, 0);
             else {
@@ -377,11 +392,14 @@ final class Motor implements GLSurfaceView.Renderer {
             cam.getProjectionMatrix(proy, 0, 0.05f, 60f);
             Matrix.multiplyMM(vp, 0, proy, 0, vista, 0);
             Geo.Rayo rayo = Matrix.invertM(inv, 0, vp, 0) ? rayo(0, 0) : null;
-            Geo.Mira toque = rayo == null || congelada != null ? null : sim == null ? tocar(f, 0, 0) : tocarPiso(rayo, sim[4]);
-            mira = rayo == null ? null : Geo.apuntar(figura, puntos(), normal, rayo, toque);
+            if (rayo != null && congelada == null) {
+                leerMapa(f, sim);
+                elegida = superficie(f, sim, 0, 0, Relieve.NADA);
+                mira = Geo.apuntar(figura, puntos(), normal, rayo, elegida.mira);
+            }
             boolean nuevo = true; // falso mientras el imán sostiene el último punto sin haberlo visto en este cuadro
-            if (mira == null || mira.cierra || congelada != null || !conIman) soltarIman();
-            else nuevo = imantar(f, sim, toque);
+            if (mira == null || mira.cierra || !conIman) soltarIman();
+            else nuevo = imantar(f, sim);
             if (mira != null) {
                 lejos = Geo.dist(rayo.o, mira.p);
                 if (!mira.cierra && nuevo) pulso.agregar(mira.p, lejos);
@@ -409,6 +427,7 @@ final class Motor implements GLSurfaceView.Renderer {
     private int recorteFb;
     private Iman.Hallazgo pegado;       // lo último que tomó el imán
     private Geo.Mira miraPegada;
+    private Relieve.Eleccion elegidaPegada;
     private double[] marcaPegada;       // punto del espacio sobre el rayo, para seguirlo de un cuadro al otro
     private int perdido;
 
@@ -429,7 +448,7 @@ final class Motor implements GLSurfaceView.Renderer {
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
     }
 
-    private void soltarIman() { pegado = null; miraPegada = null; marcaPegada = null; perdido = 0; }
+    private void soltarIman() { pegado = null; miraPegada = null; elegidaPegada = null; marcaPegada = null; perdido = 0; }
 
     /** Píxeles desde el centro de la pantalla, hacia la derecha y hacia arriba; null si queda detrás de la cámara. */
     private double[] desdeCentro(double[] p) {
@@ -439,7 +458,7 @@ final class Motor implements GLSurfaceView.Renderer {
     }
 
     /** Lleva la mira a la esquina o al borde más claro. Devuelve false si solo sostiene el punto del cuadro anterior. */
-    private boolean imantar(Frame f, double[] sim, Geo.Mira toque) {
+    private boolean imantar(Frame f, double[] sim) {
         float lado = RECORTE * densidad;
         double paso = lado / Iman.N, px = Double.NaN, py = Double.NaN;
         double[] antes = marcaPegada == null ? null : desdeCentro(marcaPegada);
@@ -461,26 +480,22 @@ final class Motor implements GLSurfaceView.Renderer {
         if (cerca && perdido < 4 && (h == null || (pegado.esquina && !h.esquina))) { // un cuadro movido no suelta la esquina
             perdido++;
             mira = miraPegada;
+            elegida = elegidaPegada;
             return false;
         }
         if (h == null) { if (pegado != null) pulso.limpiar(); soltarIman(); return true; }
 
         double ox = h.x * paso, oy = h.y * paso;
         Geo.Rayo r = rayo((float) (2 * ox / ancho), (float) (2 * oy / alto));
-        Trackable central = tocado;
-        Geo.Mira t = sim == null ? tocar(f, (float) ox, (float) oy) : tocarPiso(r, sim[4]);
-        if (toque != null && toque.tipo.equals("plano") && (t == null || !t.tipo.equals("plano"))) {
-            // el plano detectado casi nunca llega hasta su propia esquina: se prolonga el que está bajo la mira
-            double[] p = Geo.cortePlano(r, toque.p, toque.n, 0.06, 15);
-            if (p != null && Geo.dist(p, toque.p) < 0.3 * Geo.dist(r.o, toque.p)) { t = new Geo.Mira(p, toque.n, "plano"); tocado = central; }
-        }
-        Geo.Mira m = Geo.apuntar(figura, puntos(), normal, r, t);
-        if (m == null || m.cierra) { tocado = central; soltarIman(); return true; }
+        Relieve.Eleccion t = superficie(f, sim, ox, oy, h.esquina ? Relieve.ESQUINA : Relieve.BORDE);
+        Geo.Mira m = Geo.apuntar(figura, puntos(), normal, r, t.mira);
+        if (m == null || m.cierra) { soltarIman(); return true; }
         boolean otro = pegado == null || pegado.esquina != h.esquina || (h.esquina && Math.hypot(h.x - px, h.y - py) > 6);
         if (otro) pulso.limpiar();
         pegado = h;
         perdido = 0;
         mira = miraPegada = m;
+        elegida = elegidaPegada = t;
         marcaPegada = Geo.suma(r.o, Geo.por(r.d, Geo.dist(r.o, m.p)));
         return true;
     }
@@ -501,35 +516,134 @@ final class Motor implements GLSurfaceView.Renderer {
         return new Geo.Rayo(o, Geo.resta(l, o));
     }
 
-    private Geo.Mira tocarPiso(Geo.Rayo r, double y) {
-        double[] p = Geo.cortePlano(r, Geo.v(0, y, 0), Geo.v(0, 1, 0), 0.06, 15);
-        return p == null ? null : new Geo.Mira(p, Geo.v(0, 1, 0), "plano");
+    /* ---------- Superficie bajo la mira ---------- */
+
+    private int modoPlano = Relieve.AUTO;
+    private Relieve.Eleccion elegida;
+    private short[] mapa = new short[0];       // profundidad del cuadro, en milímetros
+    private int mapaAncho, mapaAlto, coincide, discrepa;
+    private boolean hayMapa;
+    private double[] simulado;
+
+    /** Copia el mapa de profundidad del cuadro. Tarda unos segundos en aparecer: ARCore lo arma con el movimiento del celular. */
+    private void leerMapa(Frame f, double[] sim) {
+        hayMapa = false;
+        simulado = sim;
+        if (sim != null) { hayMapa = sim.length > 9; return; }
+        if (discrepa > 30 && discrepa > 2 * coincide || !profundo) return;
+        try (Image im = f.acquireDepthImage16Bits()) {
+            Image.Plane p = im.getPlanes()[0];
+            ByteBuffer b = p.getBuffer().order(ByteOrder.nativeOrder());
+            mapaAncho = im.getWidth();
+            mapaAlto = im.getHeight();
+            if (mapa.length != mapaAncho * mapaAlto) mapa = new short[mapaAncho * mapaAlto];
+            for (int j = 0; j < mapaAlto; j++) for (int i = 0; i < mapaAncho; i++) mapa[j * mapaAncho + i] = b.getShort(j * p.getRowStride() + i * p.getPixelStride());
+            hayMapa = true;
+        } catch (NotYetAvailableException e) { // aún no hay mapa: se trabaja con los planos detectados
+        } catch (RuntimeException e) { Log.w("ReglaAR", "profundidad", e); }
     }
 
-    /** Primera superficie útil a (dx, dy) píxeles del centro. Si un plano y un punto de profundidad coinciden, gana el plano: promedia más datos. */
-    private Geo.Mira tocar(Frame f, float dx, float dy) {
-        Geo.Mira suelto = null;
-        Trackable quien = null;
-        double d0 = 0;
-        for (HitResult h : f.hitTest(ancho / 2f + dx, alto / 2f - dy)) {
-            Trackable t = h.getTrackable();
-            Pose p = h.getHitPose();
-            double d = h.getDistance();
-            if (d < 0.1 || d > 15) continue;
-            if (suelto != null && d - d0 > 0.05 + 0.04 * d0) break;
-            if (t instanceof Plane && ((Plane) t).isPoseInPolygon(p) && t.getTrackingState() == TrackingState.TRACKING) {
-                tocado = t;
-                return new Geo.Mira(Geo.v(p.tx(), p.ty(), p.tz()), ejeY(p), "plano");
-            }
-            boolean punto = t instanceof Point && ((Point) t).getOrientationMode() == Point.OrientationMode.ESTIMATED_SURFACE_NORMAL;
-            if (suelto == null && (t instanceof DepthPoint || punto)) {
-                suelto = new Geo.Mira(Geo.v(p.tx(), p.ty(), p.tz()), ejeY(p), t instanceof DepthPoint ? "profundidad" : "punto");
-                quien = t;
-                d0 = d;
+    /** Metros sobre el eje de la cámara a (x, y) píxeles del centro, hacia la derecha y hacia arriba. 0 si no hay dato. */
+    private double profundidad(double x, double y) {
+        double a = x / ancho + 0.5, b = y / alto + 0.5;
+        if (a < 0 || b < 0 || a >= 1 || b >= 1) return 0;
+        if (simulado != null) return fingida(rayo((float) (2 * a - 1), (float) (2 * b - 1)), simulado);
+        int i = (int) Math.floor(fondo.enTextura(0, a, b) * mapaAncho), j = (int) Math.floor(fondo.enTextura(1, a, b) * mapaAlto);
+        return i < 0 || j < 0 || i >= mapaAncho || j >= mapaAlto ? 0 : (mapa[j * mapaAncho + i] & 0xFFFF) / 1000.0;
+    }
+
+    /** Piso y mesa inventados para la prueba en emulador. */
+    private double fingida(Geo.Rayo r, double[] m) {
+        double[] p = Geo.cortePlano(r, Geo.v(0, m[9], 0), Geo.v(0, 1, 0), 0.01, 30);
+        if (p == null || p[0] < m[5] || p[0] > m[6] || p[2] < m[7] || p[2] > m[8]) p = Geo.cortePlano(r, Geo.v(0, m[4], 0), Geo.v(0, 1, 0), 0.01, 30);
+        return p == null ? 0 : Geo.punto(Geo.resta(p, r.o), adelante());
+    }
+
+    private double[] adelante() { return Geo.v(-vista[2], -vista[6], -vista[10]); }
+
+    private Relieve.Muestras muestras(double ox, double oy, double radio, double paso) {
+        int lado = (int) (radio / paso);
+        Relieve.Muestras m = new Relieve.Muestras((2 * lado + 1) * (2 * lado + 1));
+        for (int j = -lado; j <= lado; j++) for (int i = -lado; i <= lado; i++) {
+            double u = i * paso, v = j * paso;
+            if (Math.hypot(u, v) <= radio) m.agregar(u, v, profundidad(ox + u * densidad, oy + v * densidad));
+        }
+        return m;
+    }
+
+    /** Superficie que toca la mira a (ox, oy) píxeles del centro. En un borde gana el objeto de adelante; ver Relieve. */
+    private Relieve.Eleccion superficie(Frame f, double[] sim, double ox, double oy, int tomado) {
+        Geo.Rayo r = rayo((float) (2 * ox / ancho), (float) (2 * oy / alto));
+        Geo.Mira visto = null;
+        boolean fondoVisible = false;
+        if (hayMapa) {
+            double focal = proy[5] * alto / 2 / densidad;
+            List<Relieve.Hoja> hojas = Relieve.hojas(muestras(ox, oy, Relieve.RADIO, Relieve.PASO), focal);
+            Relieve.Hoja h = Relieve.frente(hojas, tomado);
+            if (h != null) {
+                fondoVisible = Relieve.hayFondo(hojas, h);
+                visto = enHoja(Relieve.afinar(h, muestras(ox, oy, 66, 8), focal), ox, oy);
             }
         }
-        tocado = quien;
-        return suelto;
+        Geo.Mira suelto = null;
+        if (sim == null && (visto == null || coincide + discrepa < 60)) suelto = tocar(f, (float) ox, (float) oy);
+        if (visto != null && suelto != null && tomado == Relieve.NADA && !fondoVisible && suelto.tipo.equals("profundidad")) {
+            // control: el mapa leído aquí debe decir lo mismo que el toque de ARCore; si no, se deja de usar
+            double a = Geo.dist(r.o, visto.p), b = Geo.dist(r.o, suelto.p);
+            if (Math.abs(a - b) < 0.05 + 0.12 * b) coincide++; else discrepa++;
+        }
+        Fijo ultimo = anclas.isEmpty() || figura.equals("altura") ? null : anclas.get(anclas.size() - 1);
+        Relieve.Plano previo = ultimo == null ? null : new Relieve.Plano(ultimo.donde(), ultimo.n, 0, ultimo.quien);
+        // en "a nivel" los dos puntos suelen estar a distinta altura: no se sugiere igualarlos
+        return Relieve.elegir(r, visto, suelto, planos(r, sim), previo, tomado != Relieve.NADA, fondoVisible, figura.equals("nivel") ? Relieve.LIBRE : modoPlano);
+    }
+
+    private Geo.Mira enHoja(Relieve.Hoja h, double ox, double oy) {
+        double[][] p = new double[3][];
+        double[] eje = adelante();
+        for (int i = 0; i < 3; i++) {
+            double u = i == 1 ? 20 : 0, v = i == 2 ? 20 : 0;
+            Geo.Rayo r = rayo((float) (2 * (ox + u * densidad) / ancho), (float) (2 * (oy + v * densidad) / alto));
+            p[i] = Geo.suma(r.o, Geo.por(r.d, 1 / h.en(u, v) / Geo.punto(r.d, eje)));
+        }
+        double[] n = Geo.unidad(Geo.cruz(Geo.resta(p[1], p[0]), Geo.resta(p[2], p[0])));
+        return new Geo.Mira(p[0], Relieve.enderezar(Geo.punto(n, eje) > 0 ? Geo.por(n, -1) : n), "profundidad");
+    }
+
+    /** Planos detectados que cruza el rayo, con lo que falta para llegar a la parte que ARCore ya vio. */
+    private List<Relieve.Plano> planos(Geo.Rayo r, double[] sim) {
+        List<Relieve.Plano> l = new ArrayList<>();
+        if (sim != null) { l.add(new Relieve.Plano(Geo.v(0, sim[4], 0), Geo.v(0, 1, 0), 0, null)); return l; }
+        for (Plane q : sesion.getAllTrackables(Plane.class)) {
+            if (q.getTrackingState() != TrackingState.TRACKING || q.getSubsumedBy() != null) continue;
+            Pose c = q.getCenterPose();
+            double[] o = Geo.v(c.tx(), c.ty(), c.tz()), n = ejeY(c);
+            if (Geo.punto(n, r.d) >= 0) continue; // se ve por detrás
+            double[] p = Geo.cortePlano(r, o, n, 0.08, 15);
+            if (p == null) continue;
+            float[] local = c.inverse().transformPoint(new float[]{(float) p[0], (float) p[1], (float) p[2]});
+            FloatBuffer b = q.getPolygon();
+            if (b == null || b.remaining() < 6) continue;
+            float[] pol = new float[b.remaining()];
+            b.get(pol);
+            double fuera = Relieve.fuera(pol, local[0], local[2]);
+            if (fuera < 0.6) l.add(new Relieve.Plano(o, n, fuera, q));
+        }
+        return l;
+    }
+
+    /** Respaldo cuando no hay mapa: el primer punto de profundidad o de textura que ARCore toca a (dx, dy) píxeles del centro. */
+    private Geo.Mira tocar(Frame f, float dx, float dy) {
+        for (HitResult h : f.hitTest(ancho / 2f + dx, alto / 2f - dy)) {
+            Trackable t = h.getTrackable();
+            double d = h.getDistance();
+            if (d < 0.1 || d > 15) continue;
+            boolean punto = t instanceof Point && ((Point) t).getOrientationMode() == Point.OrientationMode.ESTIMATED_SURFACE_NORMAL;
+            if (!(t instanceof DepthPoint) && !punto) continue;
+            Pose p = h.getHitPose();
+            return new Geo.Mira(Geo.v(p.tx(), p.ty(), p.tz()), ejeY(p), punto ? "punto" : "profundidad");
+        }
+        return null;
     }
     private static double[] ejeY(Pose p) { float[] y = p.getYAxis(); return Geo.v(y[0], y[1], y[2]); }
 
@@ -576,7 +690,7 @@ final class Motor implements GLSurfaceView.Renderer {
             boolean vivo = !lista && i >= Math.max(0, fijos - 1);
             if (vivo != vivos) continue;
             double l = (lista && i < congelada.lados.size() ? congelada.lados.get(i) : fig.lados.get(i)) * factor;
-            lienzo.rotuloTramo(fig.verts.get(i), fig.verts.get((i + 1) % nv), Geo.textoLongitud(l, unidad), vivo ? Lienzo.AMBAR : Lienzo.CIAN);
+            lienzo.rotuloTramo(fig.verts.get(i), fig.verts.get((i + 1) % nv), Geo.textoLongitud(l, unidad) + (conPulgadas && Geo.esLineal(figura) ? "   " + Geo.textoPulgadas(l) : ""), vivo ? Lienzo.AMBAR : Lienzo.CIAN);
         }
     }
 
@@ -607,7 +721,18 @@ final class Motor implements GLSurfaceView.Renderer {
         Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         px.rewind();
         bm.copyPixelsFromBuffer(px);
-        oyente.foto(bm, congelada == null ? null : medida());
+        JSONObject j = congelada == null ? null : medida();
+        if (j != null) poner(j, "cabe", cabe());
+        oyente.foto(bm, j);
+    }
+
+    /** Verdadero si todos los vértices se ven en pantalla. */
+    private boolean cabe() {
+        for (double[] p : congelada.verts) {
+            double[] q = desdeCentro(p);
+            if (q == null || Math.abs(q[0]) > ancho * 0.49 || Math.abs(q[1]) > alto * 0.49) return false;
+        }
+        return true;
     }
 
     private void estado(Camera cam, boolean sigue, long t) {
@@ -633,6 +758,13 @@ final class Motor implements GLSurfaceView.Renderer {
             poner(j, "lejos", lejos * factor);
             poner(j, "firme", firmeza());
             poner(j, "cierra", mira.cierra);
+            boolean avisa = elegida != null && !figura.equals("nivel") && mira == (pegado == null ? elegida.mira : miraPegada);
+            poner(j, "mismo", avisa && elegida.mismo);
+            poner(j, "detras", avisa ? elegida.detras * factor : 0);
+            if (!anclas.isEmpty()) { // para decir "más abajo", "más arriba" o "por detrás"
+                Fijo u = anclas.get(anclas.size() - 1);
+                poner(j, "hacia", Math.abs(u.n[1]) < 0.99 ? "atras" : mira.p[1] < u.donde()[1] ? "abajo" : "arriba");
+            }
             poner(j, "iman", pegado == null ? "" : pegado.esquina ? "esquina" : "borde");
             if (ligero) poner(j, "p", new JSONArray(Arrays.asList(apuntado()[0], apuntado()[1], apuntado()[2])));
             if (congelada == null && !anclas.isEmpty()) {

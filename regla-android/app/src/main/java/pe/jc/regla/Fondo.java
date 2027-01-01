@@ -66,6 +66,9 @@ final class Fondo {
         listo = true;
     }
 
+    /** Coordenada de textura (0: u, 1: v) de un punto de la pantalla, con (0, 0) abajo a la izquierda y (1, 1) arriba a la derecha. */
+    double enTextura(int eje, double a, double b) { return uvs[eje] + a * (uvs[2 + eje] - uvs[eje]) + b * (uvs[4 + eje] - uvs[eje]); }
+
     void dibujar(boolean invertir) {
         if (!listo) return;
         GLES20.glDisable(GLES20.GL_BLEND);

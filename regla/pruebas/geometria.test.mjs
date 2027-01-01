@@ -20,6 +20,7 @@ for (const c of casos.apuntar) test(c.nombre, () => {
   cerca(r.p, c.p, 'p', 1e-3); assert.equal(r.tipo, c.tipo);
 });
 test('textos', () => {
+  for (const c of casos.pulgadas) assert.equal(G.textoPulgadas(c.m), c.t);
   for (const c of casos.textos) assert.equal(G.junta(G.textoLongitud(c.m, c.u)), c.t);
   for (const c of casos.areas) assert.equal(G.junta(G.textoArea(c.m2, c.u)), c.t);
 });

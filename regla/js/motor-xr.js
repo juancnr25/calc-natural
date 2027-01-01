@@ -1,5 +1,5 @@
 /* Motor de la versión web: WebXR en Chrome para Android. Repite el comportamiento de Motor.java. */
-import { FIGURAS, apuntar, centro, dist, enderezar, junta, margenPunto, margenTramo, resolver, resta, textoArea, textoLongitud, unidad } from './geometria.js';
+import { FIGURAS, apuntar, centro, dist, enderezar, junta, margenPunto, margenTramo, resolver, resta, textoArea, textoLongitud, textoPulgadas, unidad } from './geometria.js';
 import { crearTrazos, AMBAR, CIAN, BLANCO } from './trazos-gl.js';
 
 export class Estabilidad {
@@ -22,7 +22,7 @@ export class Estabilidad {
 const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; };
 
 export function motorXR(avisar, leer) {
-  let gl, trazos, sesion, ref, toque, enlaceGL, rect, factor = 1, error = 0.01, un = 'auto';
+  let gl, trazos, sesion, ref, toque, enlaceGL, rect, factor = 1, error = 0.01, un = 'auto', pulg = false;
   let figura = 'distancia', puntos = [], margenes = [], normal = [0, 1, 0], cerrada = false, lista = null, margenFinal = 0;
   let mira = null, lejos = 0, golpe = null, fotoPedida = false, fijarPedido = false, ultimo = 0, rayoVista = null;
   const pulso = new Estabilidad();
@@ -77,7 +77,7 @@ export function motorXR(avisar, leer) {
     }
     const par = f.cerrada && n === 4 && figura !== 'poligono';
     const vivo = (i) => !lista && i >= Math.max(0, fijos - 1);
-    const rotular = (si) => f.lados.forEach((l, i) => { if (vivo(i) === si && !(par && i >= 2)) trazos.rotuloTramo(v[i], v[(i + 1) % n], junta(textoLongitud((lista ? lista.lados[i] ?? l : l) * factor, un)), si ? AMBAR : CIAN); });
+    const rotular = (si) => f.lados.forEach((l, i) => { if (vivo(i) === si && !(par && i >= 2)) trazos.rotuloTramo(v[i], v[(i + 1) % n], junta(textoLongitud((lista ? lista.lados[i] ?? l : l) * factor, un)) + (pulg && f.lados.length === v.length - 1 ? '   ' + textoPulgadas((lista ? lista.lados[i] ?? l : l) * factor) : ''), si ? AMBAR : CIAN); });
     rotular(true); // el tramo que se está midiendo tiene prioridad
     if (f.cerrada) trazos.rotuloCentro(centro(v), junta(textoArea((lista ? lista.area : f.area) * factor ** 2, un)), BLANCO);
     rotular(false);
@@ -199,8 +199,9 @@ export function motorXR(avisar, leer) {
     },
     parar() { const s = sesion; sesion = toque = null; vaciar(); s?.end().catch(() => {}); },
     visor(r) { rect = r; },
-    ajustes(a, c) { un = a.unidad; factor = c.factor; error = c.error; pulso.capacidad = a.muestras; },
+    ajustes(a, c) { un = a.unidad; pulg = a.pulgadas && un !== 'pie'; factor = c.factor; error = c.error; pulso.capacidad = a.muestras; },
     ayudas() {}, // el navegador no entrega la imagen de la cámara: sin lupa ni imán
+    plano() {}, // sin mapa de profundidad no hay con qué comparar
     figura(f) { vaciar(); figura = f; },
     fijar() { fijarPedido = true; },
     deshacer() { lista = null; if (cerrada) { cerrada = false; return; } puntos.pop()?.ancla?.delete?.(); margenes.pop(); },

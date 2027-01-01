@@ -180,6 +180,11 @@ export function textoLongitud(m, unidadSel = 'auto') {
   if (unidadSel === 'cm' || (unidadSel === 'auto' && Math.round(a * 1000) < 1000)) return { n: s + (a * 100).toFixed(1), u: 'cm' };
   return { n: s + a.toFixed(2), u: 'm' };
 }
+/** Pulgadas con fracciones de 1/8, como las marca una cinta métrica. */
+export function textoPulgadas(m) {
+  const n = Math.round(Math.abs(m) / 0.0254 * 8), e = Math.floor(n / 8), f = ['', '1/8', '1/4', '3/8', '1/2', '5/8', '3/4', '7/8'][n % 8];
+  return (m < 0 && n ? '-' : '') + (e || !f ? e : '') + (e && f ? ' ' : '') + f + '"';
+}
 export function textoArea(m2, unidadSel = 'auto') {
   if (unidadSel === 'pie') return { n: (m2 / 0.09290304).toFixed(1), u: 'pie²' };
   if (unidadSel === 'cm' || (unidadSel === 'auto' && m2 < 0.1)) return { n: (m2 * 1e4).toFixed(0), u: 'cm²' };
