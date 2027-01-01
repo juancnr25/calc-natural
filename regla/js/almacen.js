@@ -30,6 +30,7 @@ const CLAVE = 'regla-ar.ajustes';
 const PREDETERMINADOS = { unidad: 'auto', pulgadas: false, muestras: 14, vibrar: true, volumen: true, fotoAlGuardar: true, girarFoto: false, iman: true, lupa: true, figura: 'distancia', cinta: [], conteo: {},
   ia: { prov: 'groq', claves: {}, modelo: {} }, quien: { autor: '', cargo: '', empresa: '' } };
 export function leerAjustes() {
-  try { return { ...PREDETERMINADOS, ...JSON.parse(localStorage.getItem(CLAVE) || '{}'), pulgadas: false }; } // desde la 3.3 las pulgadas se eligen como unidad catch { return { ...PREDETERMINADOS }; }
+  // desde la 3.3 las pulgadas se eligen como unidad
+  try { return { ...PREDETERMINADOS, ...JSON.parse(localStorage.getItem(CLAVE) || '{}'), pulgadas: false }; } catch { return { ...PREDETERMINADOS }; }
 }
 export function guardarAjustes(a) { try { localStorage.setItem(CLAVE, JSON.stringify(a)); } catch { /* sin espacio: sigue en memoria */ } }

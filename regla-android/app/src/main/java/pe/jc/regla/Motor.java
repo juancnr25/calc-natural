@@ -552,6 +552,14 @@ final class Motor implements GLSurfaceView.Renderer {
         return i < 0 || j < 0 || i >= mapaAncho || j >= mapaAlto ? 0 : (mapa[j * mapaAncho + i] & 0xFFFF) / 1000.0;
     }
 
+    private final Relieve.Ojo ojo = new Relieve.Ojo() {
+        @Override public double[] proyectar(double[] p) {
+            double[] q = desdeCentro(p);
+            return q == null ? null : new double[]{q[0], q[1], -(vista[2] * p[0] + vista[6] * p[1] + vista[10] * p[2] + vista[14])};
+        }
+        @Override public double profundidad(double x, double y) { return Motor.this.profundidad(x, y); }
+    };
+
     /** Piso y mesa inventados para la prueba en emulador. */
     private double fingida(Geo.Rayo r, double[] m) {
         double[] p = Geo.cortePlano(r, Geo.v(0, m[9], 0), Geo.v(0, 1, 0), 0.01, 30);
@@ -595,7 +603,8 @@ final class Motor implements GLSurfaceView.Renderer {
         Fijo ultimo = anclas.isEmpty() || figura.equals("altura") ? null : anclas.get(anclas.size() - 1);
         Relieve.Plano previo = ultimo == null ? null : new Relieve.Plano(ultimo.donde(), Relieve.enderezar(ultimo.n), 0, ultimo.quien); // una inclinación de pocos grados torcería la línea
         // en "a nivel" los dos puntos suelen estar a distinta altura: no se sugiere igualarlos
-        return Relieve.elegir(r, visto, suelto, planos(r, sim), previo, tomado != Relieve.NADA, fondoVisible, figura.equals("nivel") ? Relieve.LIBRE : modoPlano);
+        boolean seguido = visto != null && previo != null && Relieve.acompana(ojo, previo.p, visto.p);
+        return Relieve.elegir(r, visto, suelto, planos(r, sim), previo, tomado != Relieve.NADA, fondoVisible, seguido, figura.equals("nivel") ? Relieve.LIBRE : modoPlano);
     }
 
     private Geo.Mira enHoja(Relieve.Hoja h, double ox, double oy) {

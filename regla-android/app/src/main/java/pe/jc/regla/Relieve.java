@@ -151,6 +151,30 @@ final class Relieve {
         return r;
     }
 
+    /** Lo que ve la cámara: dónde cae un punto del espacio y a qué distancia está lo que se ve ahí. */
+    interface Ojo {
+        /** {x, y, distancia sobre el eje} del punto, o null si queda detrás de la cámara. */
+        double[] proyectar(double[] p);
+        /** Distancia sobre el eje de lo que se ve en (x, y); 0 si no hay dato o sale de la imagen. */
+        double profundidad(double x, double y);
+    }
+
+    /**
+     * Verdadero si lo que se ve acompaña a la recta de a hasta b: una rampa o un terreno en pendiente. Del borde de una mesa
+     * al piso, la recta pasa por el aire y lo que se ve se aparta de ella. Solo cuenta la parte que entra en la imagen.
+     */
+    static boolean acompana(Ojo ojo, double[] a, double[] b) {
+        int vistos = 0, juntos = 0;
+        for (int i = 1; i < 32; i++) {
+            double[] q = ojo.proyectar(Geo.suma(a, Geo.por(Geo.resta(b, a), i / 32.0)));
+            double z = q == null ? 0 : ojo.profundidad(q[0], q[1]);
+            if (z < 0.08) continue;
+            vistos++;
+            if (Math.abs(z - q[2]) < holgura(q[2])) juntos++;
+        }
+        return vistos >= 8 && juntos >= 0.85 * vistos;
+    }
+
     /* ---------- Elegir ---------- */
 
     static double corte(Geo.Rayo r, double[] p, double[] n) {
@@ -162,8 +186,9 @@ final class Relieve {
     /**
      * visto: superficie que muestra el mapa de profundidad en la mira, o null. suelto: toque de respaldo de ARCore, o null.
      * previo: plano del punto anterior, o null. borde: el imán está sobre un borde o una esquina. confirmado: la profundidad ya separó objeto y fondo.
+     * seguido: entre el punto anterior y la mira la superficie baja sin cortes, ver acompana.
      */
-    static Eleccion elegir(Geo.Rayo r, Geo.Mira visto, Geo.Mira suelto, List<Plano> planos, Plano previo, boolean borde, boolean confirmado, int modo) {
+    static Eleccion elegir(Geo.Rayo r, Geo.Mira visto, Geo.Mira suelto, List<Plano> planos, Plano previo, boolean borde, boolean confirmado, boolean seguido, int modo) {
         Eleccion e = new Eleccion();
         double sp = previo == null ? Double.NaN : corte(r, previo.p, previo.n), sv = Double.NaN;
         if (visto != null) {
@@ -211,12 +236,13 @@ final class Relieve {
         boolean delante = llega && (e.mira == null || sp < s - holgura(sp));
         // Lo que se ve detrás del plano del punto anterior casi siempre es el fondo que asoma tras el borde del objeto:
         // el piso detrás de la tapa del frigobar o el cuarto detrás del vano de una puerta. Se sigue el plano del objeto y
-        // la persona puede pedir el fondo con "Tomar el fondo". Lo que queda delante del plano (otro muro, una caja) sí se toma.
-        if (llega && (modo == FIJO || (modo == AUTO && delante && tramo < SIGUE))) {
+        // la persona puede pedir el fondo con "Tomar el fondo". Lo que queda delante del plano (otro muro, una caja) sí se toma, y también
+        // lo que baja sin cortes desde el punto anterior: una rampa.
+        if (llega && (modo == FIJO || (modo == AUTO && delante && !seguido && tramo < SIGUE))) {
             e.mismo = delante;
             e.mira = new Geo.Mira(en(r, sp), previo.n, previo.quien == null ? "prolongado" : "plano");
             e.quien = previo.quien;
-        } else if (delante && e.mira != null) e.detras = Math.abs(Geo.punto(Geo.resta(e.mira.p, previo.p), previo.n));
+        } else if (delante && !seguido && e.mira != null) e.detras = Math.abs(Geo.punto(Geo.resta(e.mira.p, previo.p), previo.n));
         return e;
     }
 

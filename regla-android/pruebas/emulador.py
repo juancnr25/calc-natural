@@ -136,16 +136,20 @@ def probar_bordes(w, pose):
     pose(-0.3, 0, 0, INC)
     esperar(lambda: (w('__E') or {}).get('firme', 0) > 0.9, 10)
     w("document.querySelector('#fijar').click()")
-    pose(0.6, 0, 0, INC)
-    e = w('__E') or {}
-    print('fuera de la mesa:', e.get('p'), 'detrás', e.get('detras'), e.get('hacia'), 'aviso:', w("document.querySelector('#plano').innerText"), flush=True)
-    captura('mesa-aviso')
+    pose(0.6, 0, 0, INC)  # 25 cm pasado el borde: se ve el piso y el punto debe seguir en el plano de la mesa
+    leer = lambda: (w('__E') or {}, w("document.querySelector('#plano').innerText"))
+    sigue, aviso1 = leer()
+    captura('mesa-sigue')
     w("document.querySelector('#plano button').click()")
     time.sleep(2)
-    e = w('__E') or {}
-    print('tras igualar:', e.get('p'), 'mismo', e.get('mismo'), 'aviso:', w("document.querySelector('#plano').innerText"), flush=True)
-    captura('mesa-igualado')
-    bien = m and abs(m['total'] - 0.704) < 0.02 and abs(m['desnivel']) < 0.01 and abs(r[0][1] - alto) < 0.01 and abs(e['p'][1] - alto) < 0.01
+    piso, aviso2 = leer()
+    captura('mesa-fondo')
+    w("document.querySelector('#plano button').click()")
+    time.sleep(2)
+    vuelve, aviso3 = leer()
+    for n, e, t in (('pasado el borde', sigue, aviso1), ('tomar el fondo', piso, aviso2), ('igualar', vuelve, aviso3)):
+        print(f'{n}:', e.get('p'), 'mismo', e.get('mismo'), 'detrás', e.get('detras'), 'aviso:', repr(t), flush=True)
+    bien = m and abs(m['total'] - 0.704) < 0.02 and abs(m['desnivel']) < 0.01 and all(abs(y - z) < 0.01 for y, z in ((r[0][1], alto), (sigue['p'][1], alto), (piso['p'][1], PISO), (vuelve['p'][1], alto)))
     print('bordes:', 'BIEN' if bien else 'MAL', flush=True)
     w('AndroidRegla.simularMesa(0,0,0,0,-99)')
     w("document.querySelector('#deshacer').click()")
@@ -274,6 +278,21 @@ def main():
     medir('poligono', [(0, 0, 0, INC), (0.8, 0, 0, INC), (0.8, 0, -0.6, INC), (0.3, 0, -0.6, INC), (0.3, 0, -0.3, INC), (0, 0, -0.3, INC), (0.01, 0, 0, INC)], 'poligono-L', 0.8 * 0.6 - 0.3 * 0.3, 'area')
     medir('rombo', [(0, 0, 0, INC), (0.6, 0, 0, INC), (0.9, 0, -0.5196, INC)], 'rombo-60cm', 0.6 * 0.5196, 'area')
     medir('rectangulo', [(-0.4, 0, 0, INC), (0.4, 0, 0, INC), (0.2, 0, -0.5, INC)], 'rectangulo-80x50', 0.4, 'area')
+
+    # las pulgadas elegidas en Ajustes llegan al rótulo que dibuja el motor
+    w("Regla.atras();document.querySelector('[data-ir=ajustes]').click();document.querySelector('[data-ajuste=unidad] [data-v=pulg]').click();Regla.atras();document.querySelector('#tablero [data-figura=distancia]').click()")
+    time.sleep(6)
+    w("__M=null;1")
+    for x in (-0.3, 0.3):
+        pose(x, 0, 0, INC)
+        fijar('boton')
+    time.sleep(0.8)
+    print('pulgadas:', w("document.querySelector('#cifra').innerText"))
+    pose(0, 0, 0.6, INC)
+    captura('pulgadas')
+    w("Regla.atras();document.querySelector('[data-ir=ajustes]').click();document.querySelector('[data-ajuste=unidad] [data-v=auto]').click();Regla.atras();document.querySelector('#tablero [data-figura=distancia]').click()")
+    time.sleep(6)
+    medir('rectangulo', [(-0.4, 0, 0, INC), (0.4, 0, 0, INC), (0.2, 0, -0.5, INC)], 'rectangulo-otra-vez', 0.4, 'area')
 
     # linterna, foto y guardado, como en el uso real
     pose(0, 0, 0.6, INC)

@@ -24,11 +24,12 @@ public class RelieveTest {
             arr = Geo.cruz(der, ade);
         }
         Geo.Rayo rayo(double u, double v) { return new Geo.Rayo(o, Geo.suma(ade, Geo.suma(Geo.por(der, u / FOCAL), Geo.por(arr, v / FOCAL)))); }
-        double[] proyectar(double[] p) { double[] w = Geo.resta(p, o); double z = Geo.punto(w, ade); return new double[]{Geo.punto(w, der) / z * FOCAL, Geo.punto(w, arr) / z * FOCAL}; }
+        double[] proyectar(double[] p) { double[] w = Geo.resta(p, o); double z = Geo.punto(w, ade); return new double[]{Geo.punto(w, der) / z * FOCAL, Geo.punto(w, arr) / z * FOCAL, z}; }
     }
+    static double rampa = 0; // metros que baja el piso por cada metro hacia +x
     /** x0, x1, y0, y1, z0, z1 */
     static double choque(Geo.Rayo r, double[][] cajas) {
-        double s = r.d[1] < -1e-6 ? -r.o[1] / r.d[1] : 30;
+        double baja = r.d[1] + rampa * r.d[0], s = baja < -1e-6 ? -(r.o[1] + rampa * r.o[0]) / baja : 30;
         s = Math.min(s, 30);
         for (double[] c : cajas) {
             double a = 0, b = 1e9;
@@ -94,7 +95,11 @@ public class RelieveTest {
         double[] q = c.proyectar(blanco);
         boolean[] fondo = {false};
         Geo.Mira v = m == null ? null : visto(c, m, q[0] + eu, q[1] + ev, iman, fondo);
-        return Relieve.elegir(c.rayo(q[0] + eu, q[1] + ev), v, null, planos, previo, iman != 0, fondo[0], modo);
+        boolean seguido = v != null && previo != null && Relieve.acompana(new Relieve.Ojo() {
+            @Override public double[] proyectar(double[] p) { double[] w = c.proyectar(p); return w[2] < 0.03 ? null : w; }
+            @Override public double profundidad(double x, double y) { return m.en(x, y); }
+        }, previo.p, v.p);
+        return Relieve.elegir(c.rayo(q[0] + eu, q[1] + ev), v, null, planos, previo, iman != 0, fondo[0], seguido, modo);
     }
     static Relieve.Plano previo(Relieve.Eleccion e) { return new Relieve.Plano(e.mira.p, Relieve.enderezar(Geo.enderezar(e.mira.n)), 0, e.quien); } // como Motor.superficie
 
@@ -243,6 +248,26 @@ public class RelieveTest {
         }
         System.out.printf("mira pasada del borde: diagonales %d de %d, peor desnivel %.1f mm%n", diagonales, n, peor * 1000);
         assertTrue("diagonales: " + diagonales, diagonales <= n / 100);
+    }
+
+    /** En una rampa el segundo punto está más abajo y no hay borde: se mide sobre la rampa, no en el aire. */
+    @Test public void unaRampaSeMideSobreLaRampa() {
+        Random azar = new Random(17);
+        int malos = 0, n = 0;
+        try {
+            for (double p : new double[]{0.08, 0.12, 0.2, 0.3}) for (double largo : new double[]{1, 2, 3, 4}) for (int i = 0; i < 10; i++) {
+                rampa = p;
+                double x = largo / Math.hypot(1, p);
+                double[] a = {0, 0, 0}, b = {x, -p * x, 0};
+                Camara c1 = new Camara(Geo.v(0.1, 1.4, 1 + 0.5 * azar.nextDouble()), a), c2 = new Camara(Geo.v(0.35 * x, 1.4 - 0.35 * p * x, 1.2 + 0.6 * azar.nextDouble()), b);
+                Relieve.Eleccion e1 = apuntar(c1, new Mapa(c1, new double[0][], azar, 0), a, 0, 0, new ArrayList<>(), null, Relieve.NADA, Relieve.AUTO);
+                Relieve.Eleccion e2 = apuntar(c2, new Mapa(c2, new double[0][], azar, 0), b, 0, 0, new ArrayList<>(), previo(e1), Relieve.NADA, Relieve.AUTO);
+                n++;
+                if (Math.abs(Geo.dist(e1.mira.p, e2.mira.p) - largo) > 0.02 + 0.03 * largo) malos++;
+            }
+        } finally { rampa = 0; }
+        System.out.printf("rampa: fuera de 2 cm + 3 %% en %d de %d%n", malos, n);
+        assertTrue("malos: " + malos, malos <= n / 20);
     }
 
     /** Una caja delante del plano del punto anterior sí se toma: no se atraviesa lo que tapa la vista. */
