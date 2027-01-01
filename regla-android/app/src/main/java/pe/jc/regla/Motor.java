@@ -453,7 +453,7 @@ final class Motor implements GLSurfaceView.Renderer {
         double[] d = Geo.resta(a.donde(), v.o);
         a.enToma = Geo.v(Geo.punto(d, v.der), Geo.punto(d, v.aba), Geo.punto(d, v.ade));
         a.margen0 = 0.004 + lejos * (mira.tipo.equals("plano") ? 0.01 : mira.tipo.equals("prolongado") ? 0.03 : 0.05);
-        a.menos = bordeDelPlano ? 0.08 : 0.3;
+        a.menos = bordeDelPlano ? 0.08 : pegado != null ? 0.6 : 0.3; // en un borde, el punto pudo caer en lo que se ve detrás
         a.mas = bordeDelPlano ? 0.08 : 0.35;
         a.toma = t;
         t.usos++;
@@ -505,6 +505,7 @@ final class Motor implements GLSurfaceView.Renderer {
     private void aplicar(Fijo a, double[] partida, Rastro.Ajuste j) {
         int i = anclas.indexOf(a);
         if (i < 0 || sellada || j.base < a.base * 0.9) return;
+        if (Geo.dist(partida, j.p) > 0.35 * Geo.dist(a.toma.ahora().o, partida) && (j.base < 0.1 || j.parecido < 0.85)) return; // un salto grande pide pruebas fuertes
         Rastro.Ajuste q = Rastro.juntar(partida, a.margen0, j);
         double corre = Geo.dist(q.p, a.donde()), d = Geo.dist(a.toma.ahora().o, q.p);
         a.base = Math.max(a.base, j.base);

@@ -128,6 +128,30 @@ public class RastroTest {
         malas = 3;
         try { tanda("alfombra con una imagen mala", ALFOMBRA, new double[][]{{0, 0, 0}, {0, 0, -0.6}}, ARRIBA, 1.6, 0.4, 0.03, 0.6); } finally { malas = 0; }
     }
+    /** La mira estaba en el borde de la tapa y el punto cayó en el piso de atrás: vuelve a la tapa. */
+    @Test public void rescataElPuntoQueCayoAlPiso() {
+        Random azar = new Random(5);
+        double[][] puntos = {{0, 0.72, 0}, {0.46, 0.72, 0}, {0, 0.72, -0.1}, {0.46, 0.72, -0.15}};
+        int N = 40, si = 0, mal = 0;
+        for (int i = 0; i < N; i++) {
+            double[] p = puntos[i % 4];
+            double ang = (azar.nextDouble() - 0.5) * 0.9, inc = Math.toRadians(35 + 20 * azar.nextDouble());
+            double[] o = Geo.v(p[0] + 0.9 * Math.cos(inc) * Math.sin(ang), p[1] + 0.9 * Math.sin(inc), p[2] + 0.9 * Math.cos(inc) * Math.cos(ang));
+            Rastro.Vista ref = foto(FRIGOBAR, o, p, 0, p, azar, 0, 0);
+            double[] enElPiso = Geo.cortePlano(new Geo.Rayo(o, Geo.resta(p, o)), Geo.v(0, 0, 0), ARRIBA, 0.01, 30);
+            List<Rastro.Vista> vs = new ArrayList<>();
+            for (int k = 1; k <= 7; k++) {
+                double x = 0.3 * k / 7 * (i % 2 == 0 ? 1 : -1);
+                vs.add(foto(FRIGOBAR, Geo.suma(o, Geo.v(x, 0.03 * azar.nextGaussian(), 0.03 * azar.nextGaussian())), Geo.suma(p, Geo.v(x * 0.8, 0, 0)), 0, p, azar, 0.002, 0.001));
+            }
+            Rastro.Ajuste a = Rastro.ajustar(ref, vs, enElPiso, ARRIBA, 0.6, 0.35);
+            if (a == null) continue;
+            si++;
+            if (Geo.dist(a.p, p) > 0.03) mal++;
+        }
+        System.out.printf("punto en el piso de atrás: rescata %d de %d, mal %d%n", si, N, mal);
+        assertTrue("rescata " + si + ", mal " + mal, si >= 0.8 * N && mal <= 1);
+    }
     /** Una caja de 8 cm: el piso de atrás queda a una distancia parecida y no debe ganarle al borde. */
     @Test public void bordeDeCajaBaja() { tanda("caja baja", CAJA, new double[][]{{0, 0.08, -0.1}, {0.4, 0.08, -0.2}, {0, 0.08, 0}}, ARRIBA, 1.2, 0.35, 0.025, 0.6); }
     @Test public void deLejos() { tanda("alfombra", ALFOMBRA, new double[][]{{0, 0, 0}, {0, 0, -0.6}}, ARRIBA, 3.5, 0.6, 0.06, 0.5); }

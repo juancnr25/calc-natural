@@ -70,6 +70,24 @@ class Web:
                 return r['result']['result'].get('value')
 
 
+def despejar():
+    """Cierra el cartel "… isn't responding" del lanzador del emulador: tapa la app y se queda con las teclas."""
+    for _ in range(3):
+        v = adb('shell', 'dumpsys', 'window', 'windows')
+        if 'Application Not Responding' not in v and 'Application Error' not in v:
+            return
+        print('  cartel del sistema: se cierra', flush=True)
+        adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml')
+        x = adb('shell', 'cat', '/sdcard/ui.xml')
+        m = re.search(r'text="(?:Wait|Close app)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+        if m:
+            a, b, c, d = map(int, m.groups())
+            adb('shell', 'input', 'tap', str((a + c) // 2), str((b + d) // 2))
+        else:
+            adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.CLOSE_SYSTEM_DIALOGS')
+        time.sleep(1.5)
+
+
 def esperar(f, seg, paso=0.3):
     t = time.time()
     while time.time() - t < seg:
@@ -194,6 +212,7 @@ def probar_correccion(w):
 
 def probar_informe(w):
     """Crea un informe desde la pantalla: clave falsa contra el servidor real de Groq, armado sin IA, PDF y Word."""
+    despejar()
     w("document.querySelector('#crear-informe').click()")
     time.sleep(1)
     w("document.querySelector('.elegir input').click()")
@@ -274,6 +293,7 @@ def main():
     def fijar(con):
         firme = esperar(lambda: (w('__E') or {}).get('firme', 0) > 0.9, 10)
         k = w('__E.k||0')
+        despejar()
         if con == 'volumen':
             adb('shell', 'input', 'keyevent', '25')
         else:
@@ -346,6 +366,7 @@ def main():
     esperar(lambda: w("!document.querySelector('#h-guardar').hidden"), 10)
     time.sleep(0.6)
     captura('guardar')
+    despejar()
     r = json.loads(w("(()=>{const b=document.querySelector('#g-nombre').getBoundingClientRect();return JSON.stringify([(b.x+b.width/2)*devicePixelRatio,(b.y+b.height/2)*devicePixelRatio])})()"))
     adb('shell', 'input', 'tap', str(int(r[0])), str(int(r[1])))
     esperar(lambda: 'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'), 20, 1)
