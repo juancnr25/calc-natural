@@ -15,23 +15,26 @@ final class Escena {
     private static final int MAX = 48; // matrices por llamada
     private static final int SOMBRA = 384;
 
+    /* Las piezas miden milímetros: su normal llega con largo 0,008 y al cuadrado no cabe en los 16 bits de mediump
+       (las Adreno sí calculan en 16; la PC y el emulador no). Por eso se normaliza en el vértice y todo va en highp. */
     private static final String VS = "#version 300 es\n"
             + "precision highp float;\n"
             + "layout(location=0) in vec3 a_pos; layout(location=1) in vec3 a_nor; layout(location=2) in vec3 a_col; layout(location=3) in vec4 a_uv; layout(location=4) in float a_hueso;\n"
             + "uniform mat4 u_m[" + MAX + "]; uniform mat4 u_vp; uniform vec4 u_z; uniform int u_paso; uniform vec2 u_cuello;\n"
             + "out vec3 v_nor; out vec3 v_col; out vec3 v_uv; out vec3 v_p; out float v_z; flat out int v_mat;\n"
             + "void main(){ mat4 m=u_m[int(a_hueso+0.5)+gl_InstanceID*u_paso]; vec4 p=m*vec4(a_pos,1.0); v_p=p.xyz; gl_Position=u_vp*p;\n"
-            + " v_z=-dot(u_z,p); v_nor=mat3(m)*a_nor; v_col=a_col*a_col*(a_col*0.3+0.7); v_uv=vec3(a_uv.xy,a_uv.z); v_mat=int(a_uv.w*255.0+0.5);\n"
+            + " v_z=-dot(u_z,p); vec3 n=mat3(m)*a_nor; v_nor=n/max(length(n),1e-12); v_col=a_col*a_col*(a_col*0.3+0.7); v_uv=vec3(a_uv.xy,a_uv.z); v_mat=int(a_uv.w*255.0+0.5);\n"
             + " if(a_hueso<0.5&&u_cuello.y>0.0) v_uv.z*=mix(1.0,0.55,smoothstep(u_cuello.x,u_cuello.y,a_pos.y)); }";
 
     private static final String FS = "#version 300 es\n"
-            + "precision mediump float;\n"
+            + "precision highp float;\n"
             + "in vec3 v_nor; in vec3 v_col; in vec3 v_uv; in highp vec3 v_p; in highp float v_z; flat in int v_mat;\n"
-            + "uniform vec3 u_amb[6]; uniform vec3 u_sol; uniform vec3 u_dir; uniform highp vec3 u_ojo; uniform float u_alfa; uniform float u_bisel; uniform vec4 u_niebla;\n"
+            + "uniform vec3 u_amb[6]; uniform vec3 u_sol; uniform vec3 u_dir; uniform highp vec3 u_ojo; uniform float u_alfa; uniform float u_bisel; uniform vec4 u_niebla; uniform float u_corte; uniform float u_relleno;\n"
             + "uniform int u_prof; uniform highp sampler2D u_tprof; uniform highp vec4 u_pa; uniform highp vec2 u_pb; uniform highp vec2 u_tam;\n"
             + "out vec4 o;\n"
             + "void main(){\n"
             + " float ver=1.0;\n"
+            + " if(v_z<u_corte&&v_p.y>0.05&&smoothstep(u_corte-0.14,u_corte,v_z)<fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))))+0.01) discard;\n"
             + " if(u_prof==1){ highp vec2 q=gl_FragCoord.xy/u_tam; highp vec2 t=vec2(dot(q,u_pa.xy),dot(q,u_pa.zw))+u_pb; highp float d=texture(u_tprof,t).r;\n"
             + "  highp float tol=0.05+0.05*v_z; ver=d<0.01?1.0:smoothstep(-tol*1.6,-tol*0.6,d-v_z); if(ver<0.02) discard; }\n"
             + " vec3 n=normalize(v_nor), v=normalize(u_ojo-v_p);\n"
@@ -40,11 +43,11 @@ final class Escena {
             + " vec3 a=v_col;\n"
             + " if(u_bisel>0.0&&(v_mat&4)==0){ vec2 e=min(v_uv.xy,1.0-v_uv.xy); vec2 w=fwidth(v_uv.xy); float b=min(e.x,e.y); float f=max(w.x,w.y);\n"
             + "  a=a*(1.0+u_bisel*(1.0-smoothstep(0.045,0.045+f*1.2+0.03,b))*(1.0-smoothstep(0.18,0.5,f))); }\n"
-            + " vec3 c=a*(amb*ao+u_sol*l*mix(ao,1.0,0.55));\n"
+            + " vec3 c=a*(amb*ao+u_sol*l*mix(ao,1.0,0.55)+(amb*0.6+u_sol*0.4)*u_relleno*ao*max(dot(n,v),0.0)*(1.0-0.7*l));\n"
             + " if((v_mat&1)==1){ vec3 h=normalize(u_dir+v); c+=u_sol*0.55*pow(max(dot(n,h),0.0),40.0); }\n"
             + " if((v_mat&4)==4) c=a*mix(vec3(1.0),amb+u_sol*0.6,0.35);\n"
             + " if((v_mat&2)==2) c=a*1.5;\n"
-            + " else c+=amb*a*0.35*pow(1.0-max(dot(n,v),0.0),3.0);\n"
+            + " else c+=amb*a*0.35*pow(clamp(1.0-dot(n,v),0.0,1.0),3.0);\n"
             + " c=c/(1.0+max(max(c.r,max(c.g,c.b))-0.85,0.0)*0.8); c=sqrt(clamp(c,0.0,1.0));\n"
             + " if(u_niebla.w>0.0) c=mix(c,u_niebla.rgb,smoothstep(0.55,1.25,length(v_p.xz))*u_niebla.w);\n"
             + " o=vec4(c,u_alfa*ver); }";
@@ -52,17 +55,17 @@ final class Escena {
     private static final String VS_SOMBRA = "#version 300 es\n"
             + "precision highp float; layout(location=0) in vec3 a_pos; layout(location=4) in float a_hueso; uniform mat4 u_m[" + MAX + "]; uniform vec4 u_area; uniform vec3 u_dir; uniform int u_paso;\n"
             + "out float v_h; void main(){ vec3 p=(u_m[int(a_hueso+0.5)+gl_InstanceID*u_paso]*vec4(a_pos,1.0)).xyz; float h=p.y-u_area.w; v_h=h/u_area.z; vec2 q=p.xz-u_dir.xz/u_dir.y*h-u_area.xy; gl_Position=vec4(q/u_area.z,0.0,1.0); }";
-    private static final String FS_SOMBRA = "#version 300 es\nprecision mediump float; in float v_h; out vec4 o; void main(){ o=vec4(1.0-clamp(v_h*0.55,0.0,0.75)); }";
+    private static final String FS_SOMBRA = "#version 300 es\nprecision highp float; in float v_h; out vec4 o; void main(){ o=vec4(1.0-clamp(v_h*0.55,0.0,0.75)); }";
 
     private static final String VS_PISO = "#version 300 es\n"
             + "precision highp float; uniform mat4 u_vp; uniform vec4 u_area; uniform vec4 u_z; out vec2 v_q; out float v_z;\n"
             + "void main(){ vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.0-1.0; v_q=c*0.5+0.5; vec4 p=vec4(u_area.x+c.x*u_area.z,u_area.w,u_area.y+c.y*u_area.z,1.0); v_z=-dot(u_z,p); gl_Position=u_vp*p; }";
     private static final String FS_PISO = "#version 300 es\n"
-            + "precision mediump float; in vec2 v_q; in highp float v_z; uniform sampler2D u_t; uniform float u_fuerza; uniform float u_radio;\n"
+            + "precision highp float; in vec2 v_q; in highp float v_z; uniform sampler2D u_t; uniform float u_fuerza; uniform float u_toca; uniform float u_radio;\n"
             + "uniform int u_prof; uniform highp sampler2D u_tprof; uniform highp vec4 u_pa; uniform highp vec2 u_pb; uniform highp vec2 u_tam; out vec4 o;\n"
             + "void main(){ float s=0.0; for(int i=0;i<16;i++){ float a=float(i)*2.39996; float r=sqrt((float(i)+0.5)/16.0)*u_radio; s+=texture(u_t,v_q+r*vec2(cos(a),sin(a))).r; } s/=16.0;\n"
             + " if(u_prof==1){ highp vec2 q=gl_FragCoord.xy/u_tam; highp vec2 t=vec2(dot(q,u_pa.xy),dot(q,u_pa.zw))+u_pb; highp float d=texture(u_tprof,t).r; highp float tol=0.07+0.07*v_z; if(d>0.01&&d<v_z-tol) discard; }\n"
-            + " o=vec4(0.0,0.01,0.03,s*u_fuerza); }";
+            + " vec2 g=v_q-0.5; o=vec4(0.0,0.01,0.03,1.0-(1.0-s*u_fuerza)*(1.0-u_toca*exp(-dot(g,g)*130.0))); }";
 
     private static final String VS_CIELO = "#version 300 es\nprecision highp float; out vec2 v; void main(){ vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.0-1.0; v=c; gl_Position=vec4(c,0.9999,1.0); }";
     /** Fondo del terrario: degradado, hojas en penumbra y luces desenfocadas. */
@@ -88,8 +91,8 @@ final class Escena {
     }
 
     private int prog, pSombra, pPiso, pCielo, pAgua, vacio;
-    private int uM, uVp, uZ, uPaso, uCuello, uAmb, uSol, uDir, uOjo, uAlfa, uBisel, uNiebla;
-    private int sM, sArea, sDir, sPaso, piVp, piArea, piZ, piFuerza, piRadio, ciArriba, ciAbajo, ciLuz, ciCam, ciT, ciTam, ciNoche, agVp, agArea, agAbajo, agLuz, agT, agCubo;
+    private int uM, uVp, uZ, uPaso, uCuello, uAmb, uSol, uDir, uOjo, uAlfa, uBisel, uNiebla, uCorte, uRelleno;
+    private int sM, sArea, sDir, sPaso, piVp, piArea, piZ, piFuerza, piRadio, piToca, ciArriba, ciAbajo, ciLuz, ciCam, ciT, ciTam, ciNoche, agVp, agArea, agAbajo, agLuz, agT, agCubo;
     private final int[][] uProf = new int[2][5];
     private int fbSombra, texSombra, texProf;
     private Gl.Objeto rana, terrario;
@@ -108,11 +111,11 @@ final class Escena {
     void crear() {
         prog = Gl.programa(VS, FS);
         uM = Gl.u(prog, "u_m"); uVp = Gl.u(prog, "u_vp"); uZ = Gl.u(prog, "u_z"); uPaso = Gl.u(prog, "u_paso"); uCuello = Gl.u(prog, "u_cuello");
-        uAmb = Gl.u(prog, "u_amb"); uSol = Gl.u(prog, "u_sol"); uDir = Gl.u(prog, "u_dir"); uOjo = Gl.u(prog, "u_ojo"); uAlfa = Gl.u(prog, "u_alfa"); uBisel = Gl.u(prog, "u_bisel"); uNiebla = Gl.u(prog, "u_niebla");
+        uAmb = Gl.u(prog, "u_amb"); uSol = Gl.u(prog, "u_sol"); uDir = Gl.u(prog, "u_dir"); uOjo = Gl.u(prog, "u_ojo"); uAlfa = Gl.u(prog, "u_alfa"); uBisel = Gl.u(prog, "u_bisel"); uNiebla = Gl.u(prog, "u_niebla"); uCorte = Gl.u(prog, "u_corte"); uRelleno = Gl.u(prog, "u_relleno");
         pSombra = Gl.programa(VS_SOMBRA, FS_SOMBRA);
         sM = Gl.u(pSombra, "u_m"); sArea = Gl.u(pSombra, "u_area"); sDir = Gl.u(pSombra, "u_dir"); sPaso = Gl.u(pSombra, "u_paso");
         pPiso = Gl.programa(VS_PISO, FS_PISO);
-        piVp = Gl.u(pPiso, "u_vp"); piArea = Gl.u(pPiso, "u_area"); piZ = Gl.u(pPiso, "u_z"); piFuerza = Gl.u(pPiso, "u_fuerza"); piRadio = Gl.u(pPiso, "u_radio");
+        piVp = Gl.u(pPiso, "u_vp"); piArea = Gl.u(pPiso, "u_area"); piZ = Gl.u(pPiso, "u_z"); piFuerza = Gl.u(pPiso, "u_fuerza"); piRadio = Gl.u(pPiso, "u_radio"); piToca = Gl.u(pPiso, "u_toca");
         pCielo = Gl.programa(VS_CIELO, FS_CIELO);
         ciArriba = Gl.u(pCielo, "u_arriba"); ciAbajo = Gl.u(pCielo, "u_abajo"); ciLuz = Gl.u(pCielo, "u_luz"); ciCam = Gl.u(pCielo, "u_cam"); ciT = Gl.u(pCielo, "u_t"); ciTam = Gl.u(pCielo, "u_tam"); ciNoche = Gl.u(pCielo, "u_noche");
         pAgua = Gl.programa(VS_AGUA, FS_AGUA);
@@ -235,6 +238,7 @@ final class Escena {
         GLES30.glUniform3fv(uDir, 1, luz.dir, 0);
         GLES30.glUniform3fv(uOjo, 1, w.ojo, 0);
         GLES30.glUniform1f(uAlfa, 1);
+        GLES30.glUniform1f(uRelleno, 0);
         GLES30.glUniform4f(uNiebla, 0, 0, 0, 0);
         GLES30.glUniform2f(uCuello, 0, 0);
         oclusion(0, prof, ancho, alto);
@@ -243,12 +247,16 @@ final class Escena {
             GLES30.glUniform1f(uBisel, .10f);
             GLES30.glUniform4f(uNiebla, niebla[0], niebla[1], niebla[2], .55f);
             GLES30.glUniform1i(uPaso, 1);
+            // las plantas que quedan entre la cámara y la rana se abren para no taparla
+            GLES30.glUniform1f(uCorte, Math.max(.01f, -(z[0] * r.pos[0] + z[1] * r.pos[1] + z[2] * r.pos[2] + z[3]) - (w.cazando ? .42f : .26f)));
             matrices(uM, Mat.identidad(m), 1);
             terrario.dibujar(1);
+            GLES30.glUniform1f(uCorte, 0);
             GLES30.glUniform4f(uNiebla, 0, 0, 0, 0);
         }
 
         GLES30.glUniform1f(uBisel, .20f);
+        GLES30.glUniform1f(uRelleno, .55f); // a contraluz la cara sigue leyéndose
         if (w.colocada) {
             GLES30.glUniform1i(uPaso, Modelos.HUESOS);
             GLES30.glUniform2f(uCuello, 4, 9);
@@ -383,6 +391,7 @@ final class Escena {
         area(piArea, r);
         GLES30.glUniform1f(piFuerza, luz.sombra * (1 - .35f * Math.min(1, r.aire / r.alto)));
         GLES30.glUniform1f(piRadio, .014f + .03f * Math.min(1, r.aire / r.alto));
+        GLES30.glUniform1f(piToca, .42f * Math.max(0, 1 - 3 * r.aire / r.alto));
         oclusion(1, prof, ancho, alto);
         GLES30.glBindVertexArray(vacio);
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
@@ -442,6 +451,10 @@ final class Escena {
 
     /** Luz medida por ARCore: armónicos esféricos (27), dirección e intensidad en coordenadas del mundo. marco lleva del juego al mundo. */
     void luzReal(float[] sh, float[] dir, float[] sol, float[] marco, float suavidad) {
+        float suma = 0;
+        for (float q : sh) suma += q;
+        for (int i = 0; i < 3; i++) suma += dir[i] + sol[i];
+        if (Float.isNaN(suma) || Float.isInfinite(suma)) return; // una lectura mala no debe quedarse en el promedio
         float[] a = new float[18];
         float[] eje = new float[3], giro = new float[16];
         Mat.inversaRigida(giro, marco);
@@ -459,7 +472,7 @@ final class Escena {
         float dy = Math.max(dir[1], .45f), nn = largo(dir[0], dy, dir[2]);
         float lum = 0, lumSol = .3f * sol[0] + .59f * sol[1] + .11f * sol[2];
         for (int i = 0; i < 6; i++) lum += (.3f * a[i * 3] + .59f * a[i * 3 + 1] + .11f * a[i * 3 + 2]) / 6;
-        float total = lum + lumSol * .6f, k = total < 1e-3f ? 1 : entre(total, .50f, 1.18f) / total;
+        float total = lum + lumSol * .6f, k = total < 1e-3f ? 1 : entre(total, .55f, 1.10f) / total;
         float proporcion = total < 1e-3f ? .4f : entre(lumSol * .6f / total, .22f, .7f); // siempre algo de luz con dirección, para dar volumen
         float kSol = lumSol < 1e-3f ? 0 : proporcion * total * k / .6f / lumSol, kAmb = lum < 1e-3f ? 0 : (1 - proporcion) * total * k / lum;
         for (int i = 0; i < 18; i++) luz.amb[i] += (a[i] * kAmb - luz.amb[i]) * suavidad;

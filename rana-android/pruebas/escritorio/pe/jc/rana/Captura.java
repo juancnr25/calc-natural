@@ -10,7 +10,7 @@ import java.nio.ByteBuffer;
 
 import javax.imageio.ImageIO;
 
-/** Dibuja la escena en la PC. Uso: Captura poses|juego|iconos carpeta */
+/** Dibuja la escena en la PC. Uso: Captura poses|juego|angulos|revisar|iconos carpeta */
 public final class Captura {
     static int W, H;
     static Escena esc;
@@ -60,13 +60,14 @@ public final class Captura {
     public static void main(String[] a) throws Exception {
         File d = new File(a[1]);
         d.mkdirs();
-        boolean juego = a[0].equals("juego");
-        W = juego ? 1080 : 1024; H = juego ? 2400 : 1024;
+        boolean juego = a[0].equals("juego"), alta = juego || a[0].equals("angulos");
+        W = alta ? 1080 : 1024; H = alta ? 2400 : 1024;
+        if (a[0].equals("revisar")) W = H = 400;
         GLES30.abrir(W, H);
         System.out.println(GLES30.texto(0x1F01) + " " + GLES30.texto(0x1F02));
         esc = new Escena();
         esc.crear();
-        if (a[0].equals("poses")) poses(d); else if (juego) juego(d); else iconos(d);
+        if (a[0].equals("poses")) poses(d); else if (juego) juego(d); else if (a[0].equals("revisar")) System.exit(revisar()); else if (a[0].equals("angulos")) angulos(d); else iconos(d);
     }
 
     static void poses(File d) throws Exception {
@@ -93,7 +94,7 @@ public final class Captura {
             else if (est[i] == Rana.CAER) { r.caer(); t = .35f; }
             else { r.poner(est[i]); t = est[i] == Rana.VOLTERETA ? .5f : est[i] == Rana.CELEBRAR ? .25f : .8f; }
             if (est[i] == Rana.BANO) for (float q = 0; q < t; q += 1 / 60f) { w.nubeT = q; w.actualizar(1 / 60f); } else paso(w, t, new float[]{.3f, .3f, 1});
-            ver(w, .55f, .18f, 1.05f, .17f);
+            ver(w, .55f, .18f, est[i] == Rana.VOLTERETA || est[i] == Rana.CAER || est[i] == Rana.SALTANDO ? 1.9f : 1.05f, est[i] == Rana.VOLTERETA || est[i] == Rana.CAER || est[i] == Rana.SALTANDO ? .32f : .17f);
             cuadro(w, 0);
             g.drawImage(leer(2), (i % 5) * c, (1 + i / 5) * c, c, c, null);
         }
@@ -117,6 +118,56 @@ public final class Captura {
             BufferedImage m = leer(1);
             System.out.println("cuadro " + (System.nanoTime() - t0) / 1000000 + " ms");
             ImageIO.write(m, "png", new File(d, "juego-" + (int) h[i] + ".png"));
+        }
+    }
+
+    /** Ninguna cara puede salir en negro puro: eso delata un cálculo inválido en la tarjeta gráfica. */
+    static int revisar() {
+        fondo = new float[]{1, 0, 1, 1};
+        int malos = 0, vistas = 0;
+        int[] est = {Rana.QUIETA, Rana.SALUDO, Rana.BAILE, Rana.CELEBRAR, Rana.VOLTERETA, Rana.DORMIDA, Rana.MIMO, Rana.NEGAR, Rana.BANO, Rana.CAER};
+        for (float alto : new float[]{.10f, .28f, 1, 2.5f}) for (int piel = 0; piel < 4; piel++) for (int q : est) for (int g = 0; g < 4; g++) {
+            Mundo w = nuevo();
+            w.e.piel = piel;
+            w.e.puesto[0] = g % 3; w.e.puesto[1] = g == 1 ? 3 : -1; w.e.puesto[2] = g == 2 ? 4 : -1;
+            w.rana.alto = alto;
+            paso(w, .5f, null);
+            if (q == Rana.CAER) w.rana.caer(); else w.rana.poner(q);
+            paso(w, .2f + .17f * g, new float[]{alto, alto, 3 * alto});
+            for (int i = 0; i <= Modelos.BICHOS; i++) { // un insecto de cada tipo alrededor, al tamaño de juego
+                Mundo.Bicho b = new Mundo.Bicho();
+                b.tipo = i; b.aleteo = i;
+                float f = i * .5f, e = alto / .28f * .0062f;
+                Mat.identidad(b.m); Mat.mover(b.m, alto * .9f * Mat.sen(f), alto * (.3f + .07f * i), alto * .9f * Mat.cos(f)); Mat.girarY(b.m, f + g); Mat.girarX(b.m, .3f * g); Mat.escalar(b.m, e, e, e);
+                w.bichos.add(b);
+            }
+            for (int i = 0; i < 8; i++) w.chispa(i % 2 == 0 ? Modelos.NOTA : Modelos.CORAZON, alto * .2f * (i - 4), alto * 1.3f, 0, 0, 0, 0, 0, 1, .0075f * alto / .28f);
+            for (Mundo.Chispa c : w.chispas) c.t = .4f;
+            esc.luzNeutra();
+            if (g == 3) esc.luzDeHora(22);
+            ver(w, g * 1.57f + .4f, .25f, alto * 3.6f, alto * .6f);
+            cuadro(w, 0);
+            BufferedImage m = leer(1);
+            int n = 0;
+            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if ((m.getRGB(x, y) & 0xFFFFFF) == 0) n++;
+            vistas++;
+            if (n > 20) { if (malos++ < 5) System.out.println("negro: alto " + alto + " piel " + piel + " estado " + q + " giro " + g + ": " + n + " px"); }
+        }
+        System.out.println(vistas + " vistas, " + malos + " con caras negras");
+        return malos > 0 ? 1 : 0;
+    }
+
+    static void angulos(File d) throws Exception {
+        for (int i = 0; i < 6; i++) {
+            Mundo w = nuevo();
+            w.aTerrario();
+            hora = w.hora = 11;
+            esc.luzDeHora(11);
+            w.camGiro = .35f + i * 1.05f; w.camAlto = i == 2 ? .35f : .17f;
+            if (i % 2 == 1) { w.camaraTerrario(W / (float) H); w.empezarCaza(); }
+            for (int q = 0; q < 260; q++) { w.camaraTerrario(W / (float) H); w.actualizar(1 / 60f); }
+            cuadro(w, 1 / 60f);
+            ImageIO.write(leer(1), "png", new File(d, "angulo-" + i + ".png"));
         }
     }
 

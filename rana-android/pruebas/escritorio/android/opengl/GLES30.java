@@ -63,7 +63,15 @@ public final class GLES30 {
     public static void glLinkProgram(int p) { c("glLinkProgram", "vi", p); }
     public static void glCompileShader(int p) { c("glCompileShader", "vi", p); }
     public static void glUseProgram(int p) { c("glUseProgram", "vi", p); }
-    public static void glShaderSource(int s, String src) {
+    /** Con -Dmedia=true imita a las GPU de celular, que calculan mediump en 16 bits y vuelven cero lo muy chico. La PC usa 32 bits y esconde esas fallas. */
+    private static String media(String src) {
+        if (!Boolean.getBoolean("media") || src.contains("gl_Position")) return src;
+        return src.replace("normalize(", "nor16(").replaceFirst("precision (mediump|highp) float;", "precision highp float;\n"
+            + "float f16(float x){ return abs(x)<6.1035e-5?0.0:unpackHalf2x16(packHalf2x16(vec2(x,0.0))).x; }\n"
+            + "vec3 nor16(vec3 v){ v=vec3(f16(v.x),f16(v.y),f16(v.z)); float d=f16(f16(f16(v.x*v.x)+f16(v.y*v.y))+f16(v.z*v.z)); return d==0.0?vec3(uintBitsToFloat(0x7fc00000u)):v*inversesqrt(d); }\n");
+    }
+    public static void glShaderSource(int s, String fuente) {
+        String src = media(fuente);
         try (Arena t = Arena.ofConfined()) { MemorySegment pp = t.allocate(ValueLayout.ADDRESS); pp.set(ValueLayout.ADDRESS, 0, t.allocateUtf8String(src)); c("glShaderSource", "viipp", s, 1, pp, MemorySegment.NULL); }
     }
     private static void iv(String n, int p, int q, int[] r, int o) { try (Arena t = Arena.ofConfined()) { MemorySegment m = t.allocate(ValueLayout.JAVA_INT); c(n, "viip", p, q, m); r[o] = m.get(ValueLayout.JAVA_INT, 0); } }

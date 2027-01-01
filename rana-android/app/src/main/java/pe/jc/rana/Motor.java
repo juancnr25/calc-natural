@@ -312,7 +312,7 @@ final class Motor implements GLSurfaceView.Renderer {
             ShortBuffer s = b.asShortBuffer();
             if (prof == null || prof.capacity() < w * h) prof = Fondo.buf(w * h);
             prof.clear();
-            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) prof.put((s.get(y * fila + x) & 0xFFFF) * .001f);
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int mm = s.get(y * fila + x) & 0xFFFF; prof.put(mm == 0 ? 30 : mm * .001f); } // sin dato = lejos: no recorta a la rana
             prof.flip();
             escena.subirProfundidad(prof, w, h);
         } catch (NotYetAvailableException e) { return; }

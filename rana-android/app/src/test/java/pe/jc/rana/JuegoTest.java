@@ -145,4 +145,36 @@ public class JuegoTest {
         }
     }
     @Test public void sonidosSinDesborde() { for (int i = 0; i < Sonidos.TOTAL; i++) assertTrue(Sonidos.crear(i).length > 500); }
+
+    /** En el terrario se caza lo que se ve: los insectos no se salen por los costados ni por arriba. */
+    @org.junit.Test public void cazaVisibleEnElTerrario() {
+        int fuera = 0, total = 0;
+        for (int i = 0; i < 6; i++) {
+            Mundo w = new Mundo(new Estado(), new Mundo.Oyente() {
+                public void evento(String t, String j) { }
+                public void sonido(int c, float v, float t) { }
+                public void vibrar(int c) { }
+            }, 11 + i);
+            w.aTerrario();
+            w.camGiro = i * 1.05f;
+            w.camaraTerrario(.45f);
+            w.empezarCaza();
+            for (int q = 0; q < 60 * 40; q++) {
+                w.camaraTerrario(.45f);
+                w.actualizar(1 / 60f);
+                for (Mundo.Bicho b : w.bichos) if (!b.huye && b.t > 1) { float[] p = w.enPantalla(b.pos); total++; if (p[0] < 0 || p[0] > 1 || p[1] < .1f || p[1] > 1) fuera++; }
+            }
+        }
+        org.junit.Assert.assertTrue(total > 10000);
+        org.junit.Assert.assertTrue("fuera de la vista: " + fuera + " de " + total, fuera < total * .03f);
+    }
+
+    /** mediump son 16 bits en las Adreno: con piezas de milímetros la luz se vuelve inválida y las caras salen negras. */
+    @org.junit.Test public void luzEnPrecisionAlta() throws Exception {
+        for (String n : new String[]{"Escena", "Fondo"}) {
+            java.io.File f = new java.io.File("src/main/java/pe/jc/rana/" + n + ".java");
+            if (!f.exists()) f = new java.io.File("app/" + f.getPath());
+            org.junit.Assert.assertFalse(n, new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8).contains("precision mediump"));
+        }
+    }
 }

@@ -119,9 +119,9 @@ final class Mundo {
     void girarCamara(float dx, float dy) { camGiro -= dx * 5; camAlto = entre(camAlto + dy * 3, .05f, 1.1f); }
 
     void camaraTerrario(float aspecto) {
-        float f = ar ? 0 : .08f;
-        foco[0] += (rana.pos[0] * .8f - foco[0]) * f;
-        foco[2] += (rana.pos[2] * .8f - foco[2]) * f;
+        float f = ar ? 0 : .08f, sigue = cazando ? 1 : .8f;
+        foco[0] += (rana.pos[0] * sigue - foco[0]) * f;
+        foco[2] += (rana.pos[2] * sigue - foco[2]) * f;
         float d = camLejos * (cazando ? 1.18f : 1), y = foco[1] + (cazando ? .09f : 0);
         ojo[0] = foco[0] + d * sen(camGiro) * cos(camAlto);
         ojo[1] = y + d * sen(camAlto);
@@ -533,10 +533,10 @@ final class Mundo {
         if (vivos < 4 + (int) (apuro * 3) && sigBicho < 0) {
             sigBicho = .55f - .25f * apuro;
             Bicho b = nuevo(sortear());
-            float lado = ar ? .85f : .30f, lat = al(lado) * k, prof = (ar ? al(.45f) : .05f + al(.2f)) * k;
+            float lado = ar ? .85f : .18f, lat = al(lado) * k, prof = (ar ? al(.45f) : .05f + al(.2f)) * k;
             float s = sen(frente), c = cos(frente);
             b.base[0] = rana.pos[0] + lat * c + prof * s;
-            b.base[1] = rana.pos[1] + (.2f + azar.nextFloat() * (ar ? .75f : .42f)) * k;
+            b.base[1] = rana.pos[1] + (.2f + azar.nextFloat() * (ar ? .75f : .36f)) * k;
             b.base[2] = rana.pos[2] - lat * s + prof * c;
             b.amp = (.06f + .05f * azar.nextFloat() + .04f * apuro) * k * (Estado.RAREZA.length > b.tipo ? 1 + .25f * Estado.RAREZA[b.tipo] : 1);
             b.vida = b.tipo < Modelos.BICHOS && Estado.RAREZA[b.tipo] == 3 ? 4 : 5 + azar.nextFloat() * 4;
@@ -571,9 +571,14 @@ final class Mundo {
                 float w = b.comida ? 1.4f : 1.7f + .5f * (b.tipo % 3), ax = b.pos[0], az = b.pos[2], entra = b.vx * (float) Math.exp(-b.t * 4.5f);
                 float s = sen(frente + 1.57f), c = cos(frente + 1.57f);
                 if (!b.comida && b.t > b.vida) { b.huye = true; b.base[1] += dt * .9f * k; }
-                b.pos[0] = b.base[0] + b.amp * (sen(b.t * w + b.f1) + .5f * sen(b.t * w * 2.3f + b.f2)) + entra * s;
+                float px = b.base[0] + b.amp * (sen(b.t * w + b.f1) + .5f * sen(b.t * w * 2.3f + b.f2)), pz = b.base[2] + b.amp * (cos(b.t * w * .9f + b.f2) + .4f * sen(b.t * w * 1.9f + b.f1));
+                if (!ar && !b.comida) { // en el terrario vuelan dentro de lo que se ve
+                    float l = (px - rana.pos[0]) * s + (pz - rana.pos[2]) * c, m = l / (float) Math.sqrt(1 + l * l / .0441f) - l;
+                    px += m * s; pz += m * c;
+                }
+                b.pos[0] = px + entra * s;
                 b.pos[1] = b.base[1] + b.amp * .8f * sen(b.t * w * 1.37f + b.f3) + entra * .4f;
-                b.pos[2] = b.base[2] + b.amp * (cos(b.t * w * .9f + b.f2) + .4f * sen(b.t * w * 1.9f + b.f1)) + entra * c;
+                b.pos[2] = pz + entra * c;
                 float dx = b.pos[0] - ax, dz = b.pos[2] - az;
                 if (b.t > dt * 1.5f && largo(dx, 0, dz) > 1e-5f) b.giro += Mat.giroCorto((float) Math.atan2(dx, dz) - b.giro) * Math.min(1, dt * 9);
                 if (b.huye && b.t > b.vida + 1.4f) { bichos.remove(i); continue; }

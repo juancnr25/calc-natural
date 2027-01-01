@@ -13,7 +13,7 @@ import java.nio.FloatBuffer;
 /** Pinta la imagen de la cámara detrás de la rana. */
 final class Fondo {
     private static final String VS = "#version 300 es\nlayout(location=0) in vec2 a_pos; layout(location=1) in vec2 a_uv; out vec2 v; void main(){ v=a_uv; gl_Position=vec4(a_pos,0.0,1.0); }";
-    private static final String FS = "#version 300 es\n#extension GL_OES_EGL_image_external_essl3 : require\nprecision mediump float; uniform samplerExternalOES t; in vec2 v; out vec4 o; void main(){ o=vec4(texture(t,v).rgb,1.0); }";
+    private static final String FS = "#version 300 es\n#extension GL_OES_EGL_image_external_essl3 : require\nprecision highp float; uniform samplerExternalOES t; in vec2 v; out vec4 o; void main(){ o=vec4(texture(t,v).rgb,1.0); }";
     private static final float[] NDC = {-1, -1, 1, -1, -1, 1, 1, 1};
 
     private final FloatBuffer pos = buf(8).put(NDC), uv = buf(8);

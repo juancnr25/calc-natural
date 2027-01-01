@@ -198,11 +198,11 @@ final class Modelos {
         int largoAla = 3, anchoAla = 2, ojo = 0xC01818 | BRILLO, alaY = 2, alaZ = 0;
         switch (cual) {
             case 0: // mosca
-                c.caja(-1, 1, 0, 2, -3, 1, 0x2B3440 | BRILLO).caja(-2, 2, 0, 2, -2, 0, 0x2B3440 | BRILLO).caja(-1, 1, 0, 2, 1, 2, 0x3A4654);
+                c.caja(-1, 1, 0, 2, -3, 1, 0x3E78B8 | BRILLO).caja(-2, 2, 0, 2, -2, 0, 0x4F93D6 | BRILLO).caja(-1, 1, 0, 2, 1, 2, 0x5C6F86);
                 break;
             case 1: // zancudo
-                c.caja(-1, 1, 1, 2, -4, 0, 0x6B5B4A).caja(-1, 1, 1, 3, 0, 2, 0x4A3E33).pon(-1, 1, 2, 0x222222).pon(0, 0, 3, 0x222222).pon(0, 1, 2, 0x222222);
-                for (int z = -3; z < 1; z += 2) { c.caja(1, 2, -3, 1, z, z + 1, 0x2E2620).caja(-2, -1, -3, 1, z, z + 1, 0x2E2620); }
+                c.caja(-1, 1, 1, 2, -4, 0, 0xE9D9B4).caja(-1, 1, 1, 2, -3, -2, 0x8A6242).caja(-1, 1, 1, 2, -1, 0, 0x8A6242).caja(-1, 1, 1, 3, 0, 2, 0xB98A5E).pon(-1, 1, 2, 0x8A6242).pon(0, 0, 3, 0x6E4A30).pon(0, 1, 2, 0x8A6242);
+                for (int z = -3; z < 1; z += 2) { c.caja(1, 2, -3, 1, z, z + 1, 0x8A6242).caja(-2, -1, -3, 1, z, z + 1, 0x8A6242); }
                 largoAla = 4; anchoAla = 1; ojo = 0x222222; alaZ = -1;
                 break;
             case 2: // mariquita
@@ -241,8 +241,8 @@ final class Modelos {
                 ojo = 0xF2E9D0; alaZ = -1;
                 break;
             case 10: // escarabajo rinoceronte
-                c.caja(-3, 3, 0, 3, -5, 1, 0x3B1E12 | BRILLO).caja(-2, 2, 3, 4, -4, 0, 0x4B2817 | BRILLO).caja(-2, 2, 0, 2, 1, 3, 0x2A150C | BRILLO);
-                c.caja(-1, 1, 2, 3, 3, 4, 0x2A150C | BRILLO).caja(-1, 1, 3, 5, 4, 5, 0x2A150C | BRILLO).caja(-1, 1, 1, 2, 3, 4, 0x2A150C | BRILLO);
+                c.caja(-3, 3, 0, 3, -5, 1, 0x8A3F1E | BRILLO).caja(-2, 2, 3, 4, -4, 0, 0xA85228 | BRILLO).caja(-2, 2, 0, 2, 1, 3, 0x6B2F17 | BRILLO);
+                c.caja(-1, 1, 2, 3, 3, 4, 0x6B2F17 | BRILLO).caja(-1, 1, 3, 5, 4, 5, 0x6B2F17 | BRILLO).caja(-1, 1, 1, 2, 3, 4, 0x6B2F17 | BRILLO);
                 largoAla = 4; anchoAla = 3; alaZ = -4; ojo = 0xF2B705; alaY = 3;
                 break;
             case 11: // escarabajo dorado

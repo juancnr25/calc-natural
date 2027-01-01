@@ -83,5 +83,6 @@ Mascota voxel en realidad aumentada: una rana que cuidas, entrenas y llevas a ca
 - **La rana:** `Modelos.java` arma las piezas cubo por cubo según la lámina y `Rana.java` las anima.
 - **Interfaz:** `assets/` es una página propia, transparente, encima de la escena. Solo muestra datos y envía toques.
 - **Calor:** dibuja a 60 cuadros, baja a 30 cuando Android avisa que el equipo está caliente y apaga la profundidad si sigue subiendo.
+- **Precisión en GPU Adreno:** los shaders van en `highp`. En `mediump` (16 bits) las normales de piezas de milímetros se anulan y las caras salen negras; `MEDIA=-Dmedia=true pruebas/escritorio/probar.sh revisar /tmp/x` imita esa GPU y cuenta caras negras en 640 vistas.
 - **Pruebas:** `pruebas/escritorio/juego.sh` prueba las reglas, `pruebas/escritorio/probar.sh` dibuja la escena en la PC y `pruebas/emulador.py` recorre la app en un emulador de GitHub.
 - El keystore está en `rana-android/keystore/` y es público, igual que el de las otras apps. No lo reutilices para apps que distribuyas.
