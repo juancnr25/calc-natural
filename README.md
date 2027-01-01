@@ -71,3 +71,15 @@ curl -fsSL https://raw.githubusercontent.com/juancnr25/calc-natural/main/colita-
 ```
 
 El workflow `Firmware Colita Robot` compila el firmware de la placa. Los detalles están en `colita-robot/README.md`. No subas claves: este repositorio es público.
+
+## Croa
+
+Mascota voxel en realidad aumentada: una rana que cuidas, entrenas y llevas a cazar insectos en tu propio espacio. Hecha a la medida del Xiaomi 12 (Android 10 o superior).
+
+- **APK:** carpeta `rana-android/`. El workflow `Compilar APK Croa` corre las pruebas del juego y publica cada versión en **Releases** (`croa-v1.0.N`). Juega sin internet; solo la primera vez Android puede pedir "Servicios de Google Play para RA".
+- **Motor:** `Motor.java` maneja ARCore (piso, ancla, luz y profundidad) y el ritmo de cuadros. `Escena.java` dibuja con OpenGL ES 3. `Mundo.java` tiene el juego y `Estado.java` lo que se guarda y las reglas.
+- **La rana:** `Modelos.java` arma las piezas cubo por cubo según la lámina y `Rana.java` las anima.
+- **Interfaz:** `assets/` es una página propia, transparente, encima de la escena. Solo muestra datos y envía toques.
+- **Calor:** dibuja a 60 cuadros, baja a 30 cuando Android avisa que el equipo está caliente y apaga la profundidad si sigue subiendo.
+- **Pruebas:** `pruebas/escritorio/juego.sh` prueba las reglas, `pruebas/escritorio/probar.sh` dibuja la escena en la PC y `pruebas/emulador.py` recorre la app en un emulador de GitHub.
+- El keystore está en `rana-android/keystore/` y es público, igual que el de las otras apps. No lo reutilices para apps que distribuyas.
