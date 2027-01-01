@@ -124,8 +124,11 @@ def main():
     time.sleep(1.5)
     captura('07-fin')
     print('resultado', w("JSON.stringify(__V.filter(v=>v[0]==='fin'||v[0]==='punto').slice(-4))"))
-    w("cerrar();abrir('tienda')")
-    time.sleep(2)
+    w('cerrar()')
+    time.sleep(3)
+    w("abrir('tienda')")
+    exigir(w("document.querySelector('#hoja h2').textContent") == 'Tienda', 'abre la tienda')
+    time.sleep(8)  # sin tarjeta gráfica, pintar diez imágenes toma segundos
     captura('08-tienda')
     w('Nativo.accesorio(0);cerrar()')
     esperar(lambda: w('E.puesto[0]') == 0, 5)
