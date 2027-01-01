@@ -96,7 +96,7 @@ public class RelieveTest {
         Geo.Mira v = m == null ? null : visto(c, m, q[0] + eu, q[1] + ev, iman, fondo);
         return Relieve.elegir(c.rayo(q[0] + eu, q[1] + ev), v, null, planos, previo, iman != 0, fondo[0], modo);
     }
-    static Relieve.Plano previo(Relieve.Eleccion e) { return new Relieve.Plano(e.mira.p, Geo.enderezar(e.mira.n), 0, e.quien); }
+    static Relieve.Plano previo(Relieve.Eleccion e) { return new Relieve.Plano(e.mira.p, Relieve.enderezar(Geo.enderezar(e.mira.n)), 0, e.quien); } // como Motor.superficie
 
     /** El caso de la captura: frigobar de 46 cm que ARCore no detecta como plano, con el piso detectado debajo. */
     @Test public void anchoDelFrigobar() {
@@ -203,7 +203,7 @@ public class RelieveTest {
         assertEquals("piso", apuntar(c, null, b, 0, 0, Arrays.asList(piso(), mesa), null, Relieve.NADA, Relieve.AUTO).quien);
     }
 
-    /** Si nada revela el objeto, en un borde se sigue el plano del punto anterior y la persona puede soltarlo. */
+    /** Si la mira ve una superficie detrás del plano del punto anterior, se sigue el plano del punto anterior y la persona puede soltarlo. */
     @Test public void sigueElPlanoDelPuntoAnterior() {
         double[] b = {0.35, 0.75, -0.3};
         Camara c = new Camara(Geo.v(0, 1.4, 0.3), b);
@@ -215,10 +215,46 @@ public class RelieveTest {
         assertFalse(libre.mismo);
         assertEquals("piso", libre.quien);
         assertEquals(0.75, libre.detras, 1e-6);
-        Relieve.Eleccion sinBorde = apuntar(c, null, b, 0, 0, Arrays.asList(piso()), antes, Relieve.NADA, Relieve.AUTO);
-        assertFalse(sinBorde.mismo);
-        assertEquals(0.75, sinBorde.detras, 1e-6);
+        Relieve.Eleccion sinBorde = apuntar(c, null, b, 0, 0, Arrays.asList(piso()), antes, Relieve.NADA, Relieve.AUTO); // el imán no siempre encuentra el borde
+        assertTrue(sinBorde.mismo);
+        assertEquals(0.7, Geo.dist(sinBorde.mira.p, antes.p), 1e-6);
         assertTrue(apuntar(c, null, b, 0, 0, Arrays.asList(piso()), antes, Relieve.NADA, Relieve.FIJO).mismo);
+    }
+
+    /**
+     * Lo que reportó JC en la 3.2: la mira queda unos milímetros pasada del borde del frigobar, el imán no encuentra el borde
+     * y la profundidad ve el piso. La línea debe quedarse sobre la tapa, horizontal, y no bajar en diagonal al piso.
+     */
+    @Test public void miraPasadaDelBordeNoBajaAlPiso() {
+        double[][] caja = {{0, 0.46, 0, 0.72, -0.46, 0}};
+        Random azar = new Random(21);
+        int diagonales = 0, n = 200;
+        double peor = 0;
+        for (int i = 0; i < n; i++) {
+            double x = -0.1 + 0.6 * azar.nextDouble(), y = 1.2 + 0.4 * azar.nextDouble(), z = 0.25 + 0.5 * azar.nextDouble(), fila = -0.05 - 0.3 * azar.nextDouble();
+            double[] a = {0, 0.72, fila}, b = {0.46, 0.72, fila};
+            Camara c1 = new Camara(Geo.v(x - 0.1, y, z), a), c2 = new Camara(Geo.v(x + 0.1, y, z), b);
+            Relieve.Eleccion p = apuntar(c1, new Mapa(c1, caja, azar, 0.01), a, azar.nextGaussian(), azar.nextGaussian(), Arrays.asList(piso()), null, Relieve.BORDE, Relieve.AUTO);
+            double[] pasado = {0.46 + 0.005 + 0.03 * azar.nextDouble(), 0.72, fila}; // 0.5 a 3.5 cm más allá del borde, ya sobre el piso
+            Relieve.Eleccion q = apuntar(c2, new Mapa(c2, caja, azar, 0.01), pasado, 0, 0, Arrays.asList(piso()), previo(p), Relieve.NADA, Relieve.AUTO);
+            double caida = Math.abs(q.mira.p[1] - p.mira.p[1]);
+            peor = Math.max(peor, caida);
+            if (caida > 0.02) diagonales++; // casi siempre porque el primer punto tomó la cara lateral del borde, no la tapa
+        }
+        System.out.printf("mira pasada del borde: diagonales %d de %d, peor desnivel %.1f mm%n", diagonales, n, peor * 1000);
+        assertTrue("diagonales: " + diagonales, diagonales <= n / 100);
+    }
+
+    /** Una caja delante del plano del punto anterior sí se toma: no se atraviesa lo que tapa la vista. */
+    @Test public void loQueEstaDelanteSeToma() {
+        double[][] caja = {{0.3, 0.7, 0, 0.5, -1.2, -0.8}};
+        Random azar = new Random(4);
+        double[] a = {0, 0, -2}, b = {0.5, 0.5, -0.9};
+        Camara c = new Camara(Geo.v(0.2, 1.4, 0.4), b);
+        Relieve.Plano antes = new Relieve.Plano(a, Geo.v(0, 1, 0), 0, "piso");
+        Relieve.Eleccion e = apuntar(c, new Mapa(c, caja, azar, 0), b, 0, 0, Arrays.asList(piso()), antes, Relieve.NADA, Relieve.AUTO);
+        assertFalse(e.mismo);
+        assertEquals(0.5, e.mira.p[1], 0.03);
     }
 
     @Test public void deMuroAMuroNoAvisa() {

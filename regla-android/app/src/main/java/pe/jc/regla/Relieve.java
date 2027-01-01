@@ -48,6 +48,7 @@ final class Relieve {
     }
 
     static final int AUTO = 0, FIJO = 1, LIBRE = 2;
+    static final double SIGUE = 5; // metros hasta donde el modo automático prolonga el plano del punto anterior
 
     private static double tolerancia(double q) { return 0.008 * q * q + 0.012 * q; } // 8 mm + 1.2 % de la distancia
     static double holgura(double s) { return 0.02 + 0.02 * s + 0.01 * s * s; } // el error de la profundidad crece con el cuadrado de la distancia
@@ -205,9 +206,13 @@ final class Relieve {
         }
 
         double s = e.mira == null ? Double.NaN : Geo.dist(r.o, e.mira.p);
-        boolean llega = !Double.isNaN(sp) && Geo.dist(en(r, sp), previo.p) < 8;
+        double tramo = Double.isNaN(sp) ? Double.NaN : Geo.dist(en(r, sp), previo.p);
+        boolean llega = tramo < 8;
         boolean delante = llega && (e.mira == null || sp < s - holgura(sp));
-        if (llega && (modo == FIJO || (modo == AUTO && delante && borde && !confirmado))) {
+        // Lo que se ve detrás del plano del punto anterior casi siempre es el fondo que asoma tras el borde del objeto:
+        // el piso detrás de la tapa del frigobar o el cuarto detrás del vano de una puerta. Se sigue el plano del objeto y
+        // la persona puede pedir el fondo con "Tomar el fondo". Lo que queda delante del plano (otro muro, una caja) sí se toma.
+        if (llega && (modo == FIJO || (modo == AUTO && delante && tramo < SIGUE))) {
             e.mismo = delante;
             e.mira = new Geo.Mira(en(r, sp), previo.n, previo.quien == null ? "prolongado" : "plano");
             e.quien = previo.quien;

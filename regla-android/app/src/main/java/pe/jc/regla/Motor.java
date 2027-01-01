@@ -593,7 +593,7 @@ final class Motor implements GLSurfaceView.Renderer {
             if (Math.abs(a - b) < 0.05 + 0.12 * b) coincide++; else discrepa++;
         }
         Fijo ultimo = anclas.isEmpty() || figura.equals("altura") ? null : anclas.get(anclas.size() - 1);
-        Relieve.Plano previo = ultimo == null ? null : new Relieve.Plano(ultimo.donde(), ultimo.n, 0, ultimo.quien);
+        Relieve.Plano previo = ultimo == null ? null : new Relieve.Plano(ultimo.donde(), Relieve.enderezar(ultimo.n), 0, ultimo.quien); // una inclinación de pocos grados torcería la línea
         // en "a nivel" los dos puntos suelen estar a distinta altura: no se sugiere igualarlos
         return Relieve.elegir(r, visto, suelto, planos(r, sim), previo, tomado != Relieve.NADA, fondoVisible, figura.equals("nivel") ? Relieve.LIBRE : modoPlano);
     }
