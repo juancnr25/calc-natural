@@ -118,11 +118,13 @@ final class Rastro {
             double g = nd / Geo.punto(n, d);
             D[(j + M) * LADO + i + M] = Geo.por(d, g > 0.6 && g < 1.7 ? g : 1);
         }
-        double[][] nota = new double[W][H];
-        int[][] cuenta = new int[W][H];
+        float[][][] nota = new float[nv][W][H]; // parecido de cada imagen; NaN si no dice nada
+        double[] giroPx = new double[nv];        // píxeles que se corre el punto en esa imagen por unidad de q
+        int iv = 0;
         float[] m = new float[LADO * LADO];
         double[] b = new double[3 * LADO * LADO];
         for (Vista v : otras) {
+            for (float[] x : nota[iv]) java.util.Arrays.fill(x, Float.NaN);
             double[] t = Geo.resta(ref.o, v.o);
             double tx = Geo.punto(t, v.der), ty = Geo.punto(t, v.aba), tz = Geo.punto(t, v.ade);
             for (int k = 0; k < D.length; k++) { b[3 * k] = Geo.punto(D[k], v.der); b[3 * k + 1] = Geo.punto(D[k], v.aba); b[3 * k + 2] = Geo.punto(D[k], v.ade); }
@@ -135,18 +137,29 @@ final class Rastro {
                 }
                 if (!entra) continue;
                 for (int w = 0; w < W; w++) {
-                    double r = parecido(modelo, m, VENTANAS[w][0], VENTANAS[w][1]);
-                    if (!Double.isNaN(r)) { nota[w][h] += r; cuenta[w][h]++; }
+                    nota[iv][w][h] = (float) parecido(modelo, m, VENTANAS[w][0], VENTANAS[w][1]);
                 }
             }
+            double[] x = v.proyectar(Geo.suma(ref.o, Geo.por(d0, 1 / qb))), y = v.proyectar(Geo.suma(ref.o, Geo.por(d0, 1 / qa)));
+            giroPx[iv++] = Math.hypot(x[0] - y[0], x[1] - y[1]) / (qb - qa);
         }
         List<double[]> picos = new ArrayList<>(); // {q, sigma, nota}
         double tope = 0, px = tramo / (qb - qa); // píxeles de desplazamiento por unidad de q
         for (int w = 0; w < W; w++) {
-            double[] s = new double[H];
-            for (int h = 0; h < H; h++) s[h] = cuenta[w][h] * 2 > nv ? nota[w][h] / cuenta[w][h] : -1;
-            int k = 0;
-            for (int h = 1; h < H; h++) if (s[h] > s[k]) k = h;
+            boolean[] fuera = new boolean[nv];
+            double[] s = promedio(nota, w, fuera);
+            int k = mayor(s);
+            // una imagen cuya posición quedó mal registrada empuja hacia otro lado: se aparta y se vuelve a promediar
+            int quedan = 0;
+            for (int v = 0; v < nv; v++) {
+                float[] x = nota[v][w];
+                int radio = (int) Math.ceil(12 / (giroPx[v] * paso)), kv = -1;
+                for (int h = Math.max(0, k - radio); h <= Math.min(H - 1, k + radio); h++) if (!Float.isNaN(x[h]) && (kv < 0 || x[h] > x[kv])) kv = h;
+                fuera[v] = kv < 0 || x[kv] < 0.5 || Math.abs(kv - k) * paso * giroPx[v] > 5;
+                if (!fuera[v]) quedan++;
+            }
+            if (quedan * 2 <= nv) continue; // no hay acuerdo
+            if (quedan < nv) { s = promedio(nota, w, fuera); k = mayor(s); }
             if (s[k] < 0.72 || k < 2 || k > H - 3) continue; // no se parece a nada, o el mejor quedó en el extremo de lo que se probó
             int i = k, j = k;
             while (i > 0 && s[i] > s[k] - 0.1) i--;
@@ -157,7 +170,21 @@ final class Rastro {
             for (int h = 0; h < H; h++) if ((h < i - 2 || h > j + 2) && s[h] > s[k] - 0.06) doble = true; // dibujo repetido
             if (doble) continue;
             double e = s[k - 1] - 2 * s[k] + s[k + 1], q = qa + (k + (e < -1e-9 ? 0.5 * (s[k - 1] - s[k + 1]) / e : 0)) * paso;
-            picos.add(new double[]{q, Math.max(0.15 / px, 0.2 * ancho), s[k]});
+            // lo que dice cada imagen por su cuenta: su promedio reparte mejor el error de posición, y su dispersión da el margen
+            double pesos = 0, suma = 0, media = 0, n1 = 0;
+            for (int v = 0; v < nv; v++) {
+                if (fuera[v]) continue;
+                float[] x = nota[v][w];
+                int kv = k, radio = (int) Math.ceil(6 / (giroPx[v] * paso));
+                for (int h = Math.max(0, k - radio); h <= Math.min(H - 1, k + radio); h++) if (x[h] > x[kv]) kv = h;
+                double f = kv > 0 && kv < H - 1 ? x[kv - 1] - 2 * x[kv] + x[kv + 1] : 0;
+                double qv = qa + (kv + (f < -1e-9 ? Math.max(-1, Math.min(1, 0.5 * (x[kv - 1] - x[kv + 1]) / f)) : 0)) * paso, g = giroPx[v] * giroPx[v];
+                suma += g * qv * qv; media += g * qv; pesos += g; n1++;
+            }
+            media /= pesos;
+            double dispersa = n1 > 1 ? Math.sqrt(Math.max(0, suma / pesos - media * media) / (n1 - 1)) : 1 / px;
+            if (n1 > 2) q = media;
+            picos.add(new double[]{q, Math.max(dispersa, Math.max(0.15 / px, 0.2 * ancho)), s[k]});
             tope = Math.max(tope, s[k]);
         }
         // en un borde, unas ventanas siguen al objeto y otras al fondo: vale el de adelante
@@ -173,6 +200,20 @@ final class Rastro {
         a.parecido = sn;
         return a;
     }
+
+    private static double[] promedio(float[][][] nota, int w, boolean[] fuera) {
+        int H = nota[0][w].length, n = 0;
+        for (boolean f : fuera) if (!f) n++;
+        double[] s = new double[H];
+        for (int h = 0; h < H; h++) {
+            double t = 0;
+            int c = 0;
+            for (int v = 0; v < nota.length; v++) if (!fuera[v] && !Float.isNaN(nota[v][w][h])) { t += nota[v][w][h]; c++; }
+            s[h] = c * 2 > n ? t / c : -1;
+        }
+        return s;
+    }
+    private static int mayor(double[] s) { int k = 0; for (int h = 1; h < s.length; h++) if (s[h] > s[k]) k = h; return k; }
 
     /** Correlación entre las dos zonas en una ventana; NaN si la ventana es lisa y no dice nada. */
     private static double parecido(float[] a, float[] b, int du, int dv) {

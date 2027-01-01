@@ -84,6 +84,7 @@ public class RastroTest {
         return s > 1e8 ? 200 : e.tono(Geo.suma(o, Geo.por(r, s)), cara);
     }
 
+    static int malas = 0;
     /** Fija el punto con la distancia equivocada y camina hacia un lado. Devuelve {error antes, error después o NaN si no decidió}. */
     static double[] ensayo(Escena e, double[] punto, double[] n, double falla, double lejos, double camino, Random azar) {
         double ang = (azar.nextDouble() - 0.5) * 0.9, inc = Math.toRadians(35 + 20 * azar.nextDouble()), giro = 0.15 * azar.nextGaussian();
@@ -94,7 +95,8 @@ public class RastroTest {
         for (int i = 1; i <= 6; i++) {
             double x = camino * i / 6;
             double[] oi = Geo.suma(o, Geo.v(x, 0.1 * camino * azar.nextGaussian(), 0.1 * camino * azar.nextGaussian())), mira = Geo.suma(punto, Geo.v(x * 0.8, 0, 0));
-            vs.add(foto(e, oi, mira, giro + 0.05 * azar.nextGaussian(), punto, azar, 0.002, 0.001));
+            boolean mala = malas > 0 && i % 6 == malas; // una de cada seis con la posición mal registrada
+            vs.add(foto(e, oi, mira, giro + 0.05 * azar.nextGaussian(), punto, azar, mala ? 0.02 : 0.002, mala ? 0.01 : 0.001));
         }
         Rastro.Ajuste a = Rastro.ajustar(ref, vs, malo, n, 0.3, 0.35);
         return new double[]{Geo.dist(malo, punto), a == null ? Double.NaN : Geo.dist(a.p, punto), a == null ? 0 : a.sigma};
@@ -122,6 +124,10 @@ public class RastroTest {
     @Test public void esquinaDelFrigobar() { tanda("esquina del frigobar", FRIGOBAR, new double[][]{{0, 0.72, 0}, {0.46, 0.72, 0}}, ARRIBA, 0.9, 0.3, 0.02, 0.6); }
     @Test public void pisoDeMadera() { tanda("piso", ALFOMBRA, new double[][]{{-0.3, 0, 0.1}, {-0.21, 0, -0.33}, {-0.5, 0, -0.2}}, ARRIBA, 1.6, 0.4, 0.025, 0.4); }
     @Test public void esquinaDeAlfombra() { tanda("alfombra", ALFOMBRA, new double[][]{{0, 0, 0}, {0, 0, -0.6}}, ARRIBA, 1.6, 0.4, 0.025, 0.6); }
+    @Test public void apartaLaImagenMalUbicada() {
+        malas = 3;
+        try { tanda("alfombra con una imagen mala", ALFOMBRA, new double[][]{{0, 0, 0}, {0, 0, -0.6}}, ARRIBA, 1.6, 0.4, 0.03, 0.6); } finally { malas = 0; }
+    }
     /** Una caja de 8 cm: el piso de atrás queda a una distancia parecida y no debe ganarle al borde. */
     @Test public void bordeDeCajaBaja() { tanda("caja baja", CAJA, new double[][]{{0, 0.08, -0.1}, {0.4, 0.08, -0.2}, {0, 0.08, 0}}, ARRIBA, 1.2, 0.35, 0.025, 0.6); }
     @Test public void deLejos() { tanda("alfombra", ALFOMBRA, new double[][]{{0, 0, 0}, {0, 0, -0.6}}, ARRIBA, 3.5, 0.6, 0.06, 0.5); }

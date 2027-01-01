@@ -5,7 +5,7 @@ import { motorNativo } from './motor-nativo.js';
 import { motorXR } from './motor-xr.js';
 import { informes } from './informe.js';
 
-export const VERSION = '3.4';
+export const VERSION = '3.5';
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
