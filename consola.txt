@@ -1,0 +1,138 @@
+Performing Streamed Install
+Success
+ Performing Streamed Install
+Success
+
+depurador: {"exceptionId": 1, "text": "Uncaught", "lineNumber": 0, "columnNumber": 23, "scriptId": "3", "exception": {"type": "object", "subtype": "error", "className": "ReferenceError", "description": "ReferenceError: Croa is not defined\n    at <anonymous>:1:24", "objectId": "4144942287471666278.1.2"}}
+depurador: timed out
+bien: la interfaz recibe el estado
+captura 00-nombre
+bien: guarda el nombre
+captura 01-terrario
+captura 02-salto
+bien: come (antes 70)
+captura 03-comida
+captura 04-bano
+bien: queda limpia
+captura 05-saludo
+bien: empieza la caza
+captura 06-caza
+bien: termina la caza
+captura 07-fin
+resultado [["punto",{"x":0.58,"y":0.438,"p":125,"m":5,"b":6,"nuevo":false}],["punto",{"x":0.335,"y":0.274,"p":60,"m":1,"b":8,"nuevo":false}],["punto",{"x":0.493,"y":0.355,"p":10,"m":1,"b":2,"nuevo":false}],["fin",{"puntos":1735,"combo":17,"gotas":173,"record":true,"botin":[3,9,3,7,4,2,3,2,2,3,1,0]}]]
+bien: abre la tienda
+captura 08-tienda
+bien: guarda la foto en la galería
+total 224
+-rwxrwx--- 1 u0_a164 media_rw 224058 2027-01-01 15:19 croa-1798816774844.jpg
+
+captura 09-duerme
+sin pausa, arrancó: arranque 1: pid 7848, (has extras) } Status: ok LaunchState: COLD Activity: pe.jc.rana/.MainActivity TotalTime: 10424 WaitTime: 10579 Complete
+bien: arranque 2: pid 8316, (has extras) } Status: ok LaunchState: COLD Activity: pe.jc.rana/.MainActivity TotalTime: 12181 WaitTime: 12187 Complete
+sin pausa, arrancó: arranque 3: pid 8498, (has extras) } Status: ok LaunchState: COLD Activity: pe.jc.rana/.MainActivity TotalTime: 12057 WaitTime: 12061 Complete
+bien: arranque 4: pid 8688, (has extras) } Status: ok LaunchState: COLD Activity: pe.jc.rana/.MainActivity TotalTime: 15304 WaitTime: 15313 Complete
+sin pausa, arrancó: arranque 5: pid 8892, y (has extras) } Status: ok LaunchState: COLD Activity: pe.jc.rana/.MainActivity TotalTime: 1934 WaitTime: 1935 Complete
+bien: arranque 6: pid 9189, y (has extras) } Status: ok LaunchState: COLD Activity: pe.jc.rana/.MainActivity TotalTime: 6947 WaitTime: 6974 Complete
+bien: la partida sobrevive al cierre de la app
+bien: abre la cámara AR
+captura 10-ar-buscando
+bien: encuentra piso
+captura 11-ar-hoja
+bien: coloca la rana
+captura 12-ar-rana
+captura 13-ar-cerca
+captura 14-ar-grande
+captura 15-ar-caza
+captura 16-ar-vuelta
+bien: vuelve al terrario
+captura 17-terrario
+bien: sin cierres inesperados
+
+bien: sin errores propios en el registro
+01-01 15:21:17.998 I/Croa    ( 9189): GL Android Emulator OpenGL ES Translator (Google SwiftShader), suavizado 0x
+Applications Memory Usage (in Kilobytes):
+Uptime: 422294 Realtime: 422294
+
+** MEMINFO in pid 9189 [pe.jc.rana] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    45713    45684        0        1    48728    68640    53438     8649
+  Dalvik Heap     2928     2812        0        0    12080     6190     3095     3095
+ Dalvik Other     3074     2456        0        0     6328                           
+        Stack     1784     1784        0        0     1792                           
+       Ashmem     1386     1192        0        0     2408                           
+    Other dev      188      172       16        0      484                           
+     .so mmap    27667     1492    16512        0    75036                           
+    .jar mmap     3800        0      944        0    41636                           
+    .apk mmap    24829      436     9672        0    53024                           
+    .dex mmap     3372        8      128        0     9496                           
+    .oat mmap       42        0        0        0     2444                           
+    .art mmap     6392     6220       20       17    18192                           
+   Other mmap     1279        8      272        0     3864                           
+      Unknown     6490     6488        0        0     6848                           
+        TOTAL   128962    68752    27564       18   282360    74830    56533    11744
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:     9052                          30272
+         Native Heap:    45684                          48728
+                Code:    29192                         182872
+               Stack:     1784                           1792
+            Graphics:        0                              0
+       Private Other:    10604
+              System:    32646
+             Unknown:                                   18696
+ 
+           TOTAL PSS:   128962            TOTAL RSS:   282360       TOTAL SWAP PSS:       18
+ 
+ Objects
+               Views:        7         ViewRootImpl:        1
+         AppContexts:       12           Activities:        1
+              Assets:       21     
+ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)
+Last Timestamp of Persistence Into Persistent Storage: 1970-01-01 00:00:00.000
+  package: pe.jc.rana
+    Historical Process Exit for uid=10175
+        ApplicationExitInfo #0:
+          timestamp=2027-01-01 15:21:13.230 pid=8950 realUid=99005 packageUid=10175 definingUid=10123 user=0
+          process=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0 reason=13 (OTHER KILLS BY SYSTEM) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed state=empty trace=null
+        ApplicationExitInfo #1:
+          timestamp=2027-01-01 15:21:13.229 pid=8892 realUid=10175 packageUid=10175 definingUid=10175 user=0
+          process=pe.jc.rana reason=10 (USER REQUESTED) subreason=21 (FORCE STOP) status=0
+          importance=100 pss=0.00 rss=0.00 description=stop pe.jc.rana due to from pid 9111 state=empty trace=/data/system/procexitstore/anr_2027-01-01-15-21-11-871.gz
+        ApplicationExitInfo #2:
+          timestamp=2027-01-01 15:21:04.225 pid=8732 realUid=99004 packageUid=10175 definingUid=10123 user=0
+          process=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0 reason=13 (OTHER KILLS BY SYSTEM) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed state=empty trace=null
+        ApplicationExitInfo #3:
+          timestamp=2027-01-01 15:21:04.221 pid=8688 realUid=10175 packageUid=10175 definingUid=10175 user=0
+          process=pe.jc.rana reason=10 (USER REQUESTED) subreason=21 (FORCE STOP) status=0
+          importance=100 pss=75MB rss=209MB description=stop pe.jc.rana due to from pid 8876 state=empty trace=null
+        ApplicationExitInfo #4:
+          timestamp=2027-01-01 15:20:40.212 pid=8551 realUid=99003 packageUid=10175 definingUid=10123 user=0
+          process=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0 reason=13 (OTHER KILLS BY SYSTEM) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed state=empty trace=null
+        ApplicationExitInfo #5:
+          timestamp=2027-01-01 15:20:40.211 pid=8498 realUid=10175 packageUid=10175 definingUid=10175 user=0
+          process=pe.jc.rana reason=10 (USER REQUESTED) subreason=21 (FORCE STOP) status=0
+          importance=100 pss=75MB rss=209MB description=stop pe.jc.rana due to from pid 8673 state=empty trace=null
+        ApplicationExitInfo #6:
+          timestamp=2027-01-01 15:20:21.899 pid=8362 realUid=99002 packageUid=10175 definingUid=10123 user=0
+          process=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0 reason=13 (OTHER KILLS BY SYSTEM) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed state=empty trace=null
+        ApplicationExitInfo #7:
+          timestamp=2027-01-01 15:20:21.898 pid=8316 realUid=10175 packageUid=10175 definingUid=10175 user=0
+          process=pe.jc.rana reason=10 (USER REQUESTED) subreason=21 (FORCE STOP) status=0
+          importance=100 pss=95MB rss=233MB description=stop pe.jc.rana due to from pid 8484 state=empty trace=null
+        ApplicationExitInfo #8:
+          timestamp=2027-01-01 15:20:01.218 pid=7892 realUid=99001 packageUid=10175 definingUid=10123 user=0
+          process=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0 reason=13 (OTHER KILLS BY SYSTEM) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed state=empty trace=null
+        ApplicationExitInfo #9:
+          timestamp=2027-01-01 15:20:01.209 pid=7848 realUid=10175 packageUid=10175 definingUid=10175 user=0
+          process=pe.jc.rana reason=10 (USE
+FALLAS: []
+captura 99-final
