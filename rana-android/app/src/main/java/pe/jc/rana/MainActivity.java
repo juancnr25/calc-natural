@@ -30,6 +30,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -117,6 +118,8 @@ public class MainActivity extends Activity implements Motor.Oyente {
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return loader.shouldInterceptRequest(r.getUrl()); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !HOST.equals(r.getUrl().getHost()); }
+            /** Si Android mata el proceso de la interfaz por memoria, se rehace la pantalla en vez de cerrar el juego. */
+            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { Log.w(Motor.TAG, "interfaz reiniciada"); webLista = false; recreate(); return true; }
         });
         web.loadUrl("https://" + HOST + "/index.html");
 

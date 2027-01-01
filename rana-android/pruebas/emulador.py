@@ -144,9 +144,24 @@ def main():
     g = w('E.gotas')
     adb('shell', 'input', 'keyevent', '3')
     time.sleep(2)
-    adb('shell', 'am', 'force-stop', PAQ)
-    adb('shell', 'am', 'start', '-n', f'{PAQ}/.MainActivity', '--ez', 'ligero', 'true')
-    time.sleep(6)
+    # cerrar de golpe y reabrir varias veces: tiene que arrancar cada vez
+    for i in range(6):
+        adb('shell', 'am', 'force-stop', PAQ)
+        time.sleep(i % 2 * 3)  # con pausa y sin ella: Android puede descartar un arranque pegado al cierre forzado
+        adb('logcat', '-c')
+        r = adb('shell', 'am', 'start', '-W', '-n', f'{PAQ}/.MainActivity', '--ez', 'ligero', 'true')
+        viva = esperar(lambda: any('ResumedActivity' in l and PAQ in l for l in adb('shell', 'dumpsys', 'activity', 'activities').splitlines()), 30)
+        time.sleep(5)
+        pid = adb('shell', 'pidof', PAQ).strip()
+        que = f'arranque {i + 1}: pid {pid}, {" ".join(r.split())[-120:]}'
+        if i % 2:
+            exigir(viva and pid, que)
+        else:
+            print('sin pausa,', 'arrancó:' if viva and pid else 'NO arrancó:', que, flush=True)
+        if not (viva and pid):
+            print(adb('shell', 'dumpsys', 'activity', 'exit-info', PAQ)[:3000])
+            print(adb('logcat', '-d', '-b', 'crash')[-4000:])
+            print('\n'.join(l for l in adb('logcat', '-d', '-v', 'time').splitlines() if PAQ in l or 'Croa' in l)[-6000:])
     w = Web()
     esperar(lambda: w('!!E'), 30)
     exigir(w('E.nombre') == 'Kikí' and w('E.gotas') == g, 'la partida sobrevive al cierre de la app')
@@ -199,6 +214,7 @@ def main():
     exigir(not malas, 'sin errores propios en el registro')
     print('\n'.join(l for l in log.splitlines() if '/Croa' in l)[:3000])
     print(adb('shell', 'dumpsys', 'meminfo', PAQ)[:2500])
+    print(adb('shell', 'dumpsys', 'activity', 'exit-info', PAQ)[:4000])
     print('FALLAS:', fallas)
     return 1 if fallas else 0
 
