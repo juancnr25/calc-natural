@@ -248,6 +248,7 @@ def main():
     print(adb('install', '-r', '-g', 'arcore.apk'), adb('install', '-r', '-g', 'regla-android/app/build/outputs/apk/debug/app-debug.apk'))
     adb('shell', 'settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1')
     adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')  # el lanzador del emulador a veces se cuelga y su aviso tapa la app
+    adb('logcat', '-G', '16M')
     adb('logcat', '-c')
     adb('shell', 'am', 'start', '-n', f'{PAQ}/.MainActivity', '--ez', 'ligero', 'true')
     time.sleep(7)
@@ -395,3 +396,5 @@ finally:
     captura('99-final')
     with open(f'{SALIDA}/logcat.txt', 'w') as f:
         f.write(adb('logcat', '-d', '-v', 'time')[-500000:])
+    with open(f'{SALIDA}/regla.txt', 'w') as f:
+        f.write(adb('logcat', '-d', '-v', 'time', '-s', 'ReglaAR:V', 'AndroidRuntime:E'))
