@@ -8,10 +8,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-/** Cuartos sintéticos con texturas, vistos por una cámara de 640 x 480 con ruido en la imagen y en la posición, como la del celular. */
+/** Cuartos sintéticos con texturas, vistos por una cámara como la del visor, con ruido en la imagen y en la posición, como la del celular. */
 public class RastroTest {
-    static final int W = 640, H = 480;
-    static final double F = 490;
+    static final int W = 640, H = 840;
+    static final double F = 800;
 
     /** x0, x1, y0, y1, z0, z1 de cada caja; el piso está en y = 0. */
     interface Escena { double[][] cajas(); double tono(double[] p, int cara); }
@@ -49,7 +49,7 @@ public class RastroTest {
 
     static Rastro.Vista foto(Escena e, double[] o, double[] hacia, double giro, double[] centro, Random azar, double errorPos, double errorGiro) {
         double[] ade = Geo.unidad(Geo.resta(hacia, o)), d = Geo.unidad(Geo.cruz(ade, Geo.v(0, 1, 0))), a = Geo.cruz(ade, d);
-        // el sensor va acostado respecto de la pantalla, y la mano nunca queda derecha
+        // la mano nunca queda derecha
         double c = Math.cos(giro), s = Math.sin(giro);
         double[] der = Geo.suma(Geo.por(d, c), Geo.por(a, s)), aba = Geo.suma(Geo.por(d, -s), Geo.por(a, c));
         byte[] y = new byte[W * H];
@@ -58,7 +58,7 @@ public class RastroTest {
         double[][] cajas = e.cajas();
         double luz = 0.92 + 0.16 * azar.nextDouble();
         for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) {
-            if (q == null || Math.abs(i - q[0]) > 130 || Math.abs(j - q[1]) > 130) continue; // lo demás no se mira
+            if (q == null || Math.abs(i - q[0]) > 200 || Math.abs(j - q[1]) > 200) continue; // lo demás no se mira
             double t = 0;
             for (int k = 0; k < 4; k++) t += color(e, cajas, o, v.rayo(i + (k % 2) * 0.5 - 0.25, j + (k / 2) * 0.5 - 0.25));
             y[j * W + i] = (byte) Math.max(0, Math.min(255, Math.round(t / 4 * luz + 2.5 * azar.nextGaussian())));
@@ -86,7 +86,7 @@ public class RastroTest {
 
     /** Fija el punto con la distancia equivocada y camina hacia un lado. Devuelve {error antes, error después o NaN si no decidió}. */
     static double[] ensayo(Escena e, double[] punto, double[] n, double falla, double lejos, double camino, Random azar) {
-        double ang = (azar.nextDouble() - 0.5) * 0.9, inc = Math.toRadians(35 + 20 * azar.nextDouble()), giro = Math.PI / 2 + 0.15 * azar.nextGaussian();
+        double ang = (azar.nextDouble() - 0.5) * 0.9, inc = Math.toRadians(35 + 20 * azar.nextDouble()), giro = 0.15 * azar.nextGaussian();
         double[] o = Geo.v(punto[0] + lejos * Math.cos(inc) * Math.sin(ang), punto[1] + lejos * Math.sin(inc), punto[2] + lejos * Math.cos(inc) * Math.cos(ang));
         Rastro.Vista ref = foto(e, o, punto, giro, punto, azar, 0, 0);
         double[] malo = Geo.suma(o, Geo.por(Geo.resta(punto, o), 1 + falla));

@@ -13,7 +13,7 @@ import java.util.List;
 final class Rastro {
     private Rastro() {}
 
-    /** Imagen en grises con la posición de la cámara. Ejes de la imagen: derecha, abajo y adelante. */
+    /** Imagen en grises con la posición de la cámara. der: hacia donde crecen las columnas; aba: hacia donde crecen las filas; ade: hacia adelante. */
     static final class Vista {
         final byte[] y;
         final int w, h;

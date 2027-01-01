@@ -18,9 +18,7 @@ import com.google.ar.core.Anchor;
 import com.google.ar.core.Camera;
 import com.google.ar.core.CameraConfig;
 import com.google.ar.core.CameraConfigFilter;
-import com.google.ar.core.CameraIntrinsics;
 import com.google.ar.core.Config;
-import com.google.ar.core.Coordinates2d;
 import com.google.ar.core.DepthPoint;
 import com.google.ar.core.Frame;
 import com.google.ar.core.HitResult;
@@ -340,15 +338,18 @@ final class Motor implements GLSurfaceView.Renderer {
     private final ArrayDeque<Toma> tomas = new ArrayDeque<>();
     private final ExecutorService taller = Executors.newSingleThreadExecutor();
     private boolean corrigiendo, sellada; // sellada: la medida ya tiene foto o se está guardando y no debe cambiar
-    private int calza, noCalza;           // control de la posición que se calcula para cada imagen
+    private int tomaFb, tomaTx, tomaAlto;  // donde se dibuja la cámara para leerla
+    private ByteBuffer tomaPx;
+    private byte[] tomaBytes;
     private Frame cuadroActual;
     private Pose poseAntes;
     private long instanteAntes, simDesde;
     private double[] simAntes;
 
-    private static Rastro.Vista enPose(Rastro.Vista v, Pose c) { // la cámara de ARCore mira hacia -Z, con X a la derecha e Y hacia arriba de su imagen
+    /** c: posición de la cámara según la pantalla, con X a la derecha, Y hacia arriba y -Z hacia adelante. Las filas de la imagen crecen hacia arriba. */
+    private static Rastro.Vista enPose(Rastro.Vista v, Pose c) {
         float[] x = c.getXAxis(), y = c.getYAxis(), z = c.getZAxis();
-        return v.en(Geo.v(c.tx(), c.ty(), c.tz()), Geo.v(x[0], x[1], x[2]), Geo.v(-y[0], -y[1], -y[2]), Geo.v(-z[0], -z[1], -z[2]));
+        return v.en(centro(c), Geo.v(x[0], x[1], x[2]), Geo.v(y[0], y[1], y[2]), Geo.v(-z[0], -z[1], -z[2]));
     }
 
     /** Guarda una imagen cada pocos centímetros de camino. Con el celular muy rápido la imagen sale torcida y no sirve. */
@@ -358,9 +359,9 @@ final class Motor implements GLSurfaceView.Renderer {
         long t = f.getTimestamp();
         if (sim != null) { // en el emulador la cámara tarda en llegar a la pose dictada
             if (sim != simAntes) { simAntes = sim; simDesde = SystemClock.elapsedRealtime(); }
-            if (SystemClock.elapsedRealtime() - simDesde < 1300) return;
+            if (SystemClock.elapsedRealtime() - simDesde < 2200) return;
         } else {
-            Pose c = f.getCamera().getPose();
+            Pose c = f.getCamera().getDisplayOrientedPose();
             if (poseAntes != null && t > instanteAntes) {
                 double dt = (t - instanteAntes) / 1e9;
                 prisa = (giro(poseAntes, c) + Geo.dist(centro(poseAntes), centro(c)) / z) / dt;
@@ -368,7 +369,7 @@ final class Motor implements GLSurfaceView.Renderer {
             poseAntes = c;
             instanteAntes = t;
         }
-        double[] o = ojoDeCamara(f, sim);
+        double[] o = ojoDeCamara();
         double camino = 1e9;
         double[] ade = adelante();
         for (Toma a : tomas) {
@@ -376,51 +377,64 @@ final class Motor implements GLSurfaceView.Renderer {
             camino = Math.min(camino, Geo.dist(v.o, o) / z + 0.35 * Math.acos(Math.max(-1, Math.min(1, Geo.punto(v.ade, ade)))));
         }
         if (camino < 0.03 || prisa > (camino > 0.1 ? 1.2 : 0.55)) return;
-        if (tomar(f, sim) != null) corregir();
+        tomar(f, sim);
+        corregir();
     }
     private static double[] centro(Pose p) { return Geo.v(p.tx(), p.ty(), p.tz()); }
     private static double giro(Pose a, Pose b) { double w = Math.abs(a.inverse().compose(b).qw()); return 2 * Math.acos(Math.min(1, w)); }
-    private double[] ojoDeCamara(Frame f, double[] sim) { return sim != null ? Geo.v(sim[0], sim[1], sim[2]) : centro(f.getCamera().getPose()); }
-
-    private Toma tomar(Frame f, double[] sim) {
-        if (noCalza > 6 && noCalza > calza) return null;
-        try (Image im = f.acquireCameraImage()) {
-            Image.Plane p = im.getPlanes()[0];
-            ByteBuffer b = p.getBuffer();
-            int w = im.getWidth(), h = im.getHeight(), fila = p.getRowStride(), salto = p.getPixelStride();
-            byte[] y = new byte[w * h];
-            for (int j = 0; j < h; j++) {
-                if (salto == 1) { b.position(j * fila); b.get(y, j * w, w); } else for (int i = 0; i < w; i++) y[j * w + i] = b.get(j * fila + i * salto);
-            }
-            CameraIntrinsics k = f.getCamera().getImageIntrinsics();
-            float[] foco = k.getFocalLength(), medio = k.getPrincipalPoint();
-            Rastro.Vista v = new Rastro.Vista(y, w, h, foco[0], foco[1], medio[0], medio[1]);
-            Anchor a = null;
-            if (sim != null) { // sensor acostado: su derecha es el abajo de la pantalla y su abajo, la izquierda
-                v = v.en(Geo.v(sim[0], sim[1], sim[2]), Geo.v(-vista[1], -vista[5], -vista[9]), Geo.v(-vista[0], -vista[4], -vista[8]), adelante());
-            } else {
-                v = enPose(v, f.getCamera().getPose());
-                try { a = sesion.createAnchor(f.getCamera().getPose()); } catch (RuntimeException e) { Log.w("ReglaAR", "ancla de imagen", e); }
-            }
-            comprobar(f, v);
-            Toma t = new Toma(v, a);
-            tomas.addLast(t);
-            if (tomas.size() > TOMAS) { Toma vieja = tomas.removeFirst(); if (vieja.usos == 0) vieja.soltar(); }
-            return t;
-        } catch (NotYetAvailableException e) { return null;
-        } catch (RuntimeException e) { Log.w("ReglaAR", "imagen", e); return null; }
+    /** Posición de la cámara que usa el dibujo de este cuadro. */
+    private double[] ojoDeCamara() {
+        double x = vista[12], y = vista[13], z = vista[14];
+        return Geo.v(-(vista[0] * x + vista[1] * y + vista[2] * z), -(vista[4] * x + vista[5] * y + vista[6] * z), -(vista[8] * x + vista[9] * y + vista[10] * z));
     }
 
-    /** El centro de la pantalla debe caer en el mismo lugar por la posición de la imagen y por la conversión de ARCore. */
-    private void comprobar(Frame f, Rastro.Vista v) {
-        Geo.Rayo r = rayo(0.3f, 0.3f);
-        double[] q = v.proyectar(Geo.suma(r.o, Geo.por(r.d, 2)));
-        if (q == null) { noCalza++; return; }
-        float[] en = {(float) q[0], (float) q[1]}, sale = new float[2];
-        f.transformCoordinates2d(Coordinates2d.IMAGE_PIXELS, en, Coordinates2d.VIEW, sale);
-        double error = Math.hypot(sale[0] - ancho * 0.65, sale[1] - alto * 0.35) / densidad;
-        if (error < 12) calza++; else noCalza++;
-        if (calza + noCalza <= 3) Log.i("ReglaAR", String.format(java.util.Locale.US, "IMAGEN %dx%d foco %.0f calce %.1f dp", v.w, v.h, v.fx, error));
+    private static final int TOMA_ANCHO = 640;
+
+    /**
+     * Lee lo que la cámara muestra en el visor, con la misma posición y perspectiva con que se dibujan las líneas: si la
+     * corrección calza en la imagen, el punto se ve en su sitio. No pide la imagen a ARCore porque esa vía congela la cámara en el emulador.
+     */
+    private Toma tomar(Frame f, double[] sim) {
+        int w = TOMA_ANCHO, h = Math.round(w * (alto / (float) ancho));
+        if (tomaFb == 0 || tomaAlto != h) {
+            int[] n = new int[1];
+            if (tomaFb == 0) {
+                GLES20.glGenFramebuffers(1, n, 0); tomaFb = n[0];
+                GLES20.glGenTextures(1, n, 0); tomaTx = n[0];
+            }
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tomaTx);
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, tomaFb);
+            GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, tomaTx, 0);
+            tomaAlto = h;
+            tomaPx = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder());
+            tomaBytes = new byte[w * h * 4];
+        }
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, tomaFb);
+        GLES20.glViewport(0, 0, w, h);
+        fondo.dibujarRecorte(0, 0, 1, 1);
+        tomaPx.position(0);
+        GLES20.glReadPixels(0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, tomaPx);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+        GLES20.glViewport(0, 0, ancho, alto);
+        tomaPx.position(0);
+        tomaPx.get(tomaBytes);
+        byte[] y = new byte[w * h];
+        for (int i = 0, k = 0; i < y.length; i++, k += 4) y[i] = (byte) ((77 * (tomaBytes[k] & 255) + 150 * (tomaBytes[k + 1] & 255) + 29 * (tomaBytes[k + 2] & 255)) >> 8);
+
+        Rastro.Vista v = new Rastro.Vista(y, w, h, proy[0] * w / 2, proy[5] * h / 2, (1 - proy[8]) * w / 2 - 0.5, (1 - proy[9]) * h / 2 - 0.5)
+                .en(ojoDeCamara(), Geo.v(vista[0], vista[4], vista[8]), Geo.v(vista[1], vista[5], vista[9]), adelante());
+        Anchor a = null;
+        if (sim == null) try { a = sesion.createAnchor(f.getCamera().getDisplayOrientedPose()); } catch (RuntimeException e) { Log.w("ReglaAR", "ancla de imagen", e); }
+        Toma t = new Toma(v, a);
+        tomas.addLast(t);
+        if (tomas.size() > TOMAS) { Toma vieja = tomas.removeFirst(); if (vieja.usos == 0) vieja.soltar(); }
+        return t;
     }
 
     private void olvidar(Fijo a) {
@@ -433,9 +447,8 @@ final class Motor implements GLSurfaceView.Renderer {
     private void prepararCorreccion(Fijo a) {
         if (mira == null || elegida == null || elegida.mira == null || Geo.dist(elegida.mira.p, mira.p) > 1e-6) return;
         boolean bordeDelPlano = elegida.mismo && pegado != null;
-        if (elegida.mismo && !bordeDelPlano || simulada != null && SystemClock.elapsedRealtime() - simDesde < 1300) return;
+        if (elegida.mismo && !bordeDelPlano || simulada != null && SystemClock.elapsedRealtime() - simDesde < 2200) return;
         Toma t = tomar(cuadroActual, simulada);
-        if (t == null) return;
         Rastro.Vista v = t.imagen;
         double[] d = Geo.resta(a.donde(), v.o);
         a.enToma = Geo.v(Geo.punto(d, v.der), Geo.punto(d, v.aba), Geo.punto(d, v.ade));
@@ -520,8 +533,8 @@ final class Motor implements GLSurfaceView.Renderer {
 
     /** Separación entre donde está la cámara y donde tomó las imágenes que ven la mira: sin ella la distancia es una suposición. */
     private double paralaje() {
-        if (mira == null || cuadroActual == null || noCalza > 6 && noCalza > calza) return 1; // sin imágenes no hay nada que pedirle a la persona
-        double[] o = ojoDeCamara(cuadroActual, simulada), a = Geo.unidad(Geo.resta(o, mira.p));
+        if (mira == null) return 1;
+        double[] o = ojoDeCamara(), a = Geo.unidad(Geo.resta(o, mira.p));
         double m = 0;
         for (Toma t : tomas) {
             Rastro.Vista v = t.ahora();
@@ -576,6 +589,7 @@ final class Motor implements GLSurfaceView.Renderer {
     /* ---------- GL ---------- */
 
     @Override public void onSurfaceCreated(GL10 x, EGLConfig c) {
+        tomaFb = 0; // el contexto anterior ya no existe
         GLES20.glClearColor(0, 0, 0, 1);
         fondo.crear();
         lienzo.crear();
