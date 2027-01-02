@@ -161,7 +161,7 @@ export function apuntar(figura, pts, normal, rayo, toque) {
 }
 
 /** Margen estimado de un punto: temblor de la muestra, distancia a la cámara y tipo de superficie. */
-const POR_TIPO = { plano: 0.006, plomada: 0.008, cierre: 0.006, prolongado: 0.015, profundidad: 0.015, punto: 0.02 };
+const POR_TIPO = { plano: 0.006, plomada: 0.008, cierre: 0.006, prolongado: 0.03, profundidad: 0.03, punto: 0.04 };
 export const margenPunto = (sigma, lejos, tipo) => Math.hypot(0.003, 2 * sigma, (POR_TIPO[tipo] ?? 0.02) * lejos);
 /** Margen de una longitud: los dos extremos más el error de escala del equipo. */
 export const margenTramo = (e1, e2, longitud, escala) => Math.hypot(e1, e2, escala * longitud);

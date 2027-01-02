@@ -38,11 +38,14 @@ import org.json.JSONObject;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
@@ -84,13 +87,20 @@ final class Motor implements GLSurfaceView.Renderer {
     // estado de la medición (solo hilo de GL)
     private String figura = "distancia";
     private static final class Fijo {
-        final Anchor ancla;
-        final double[] p;
+        private Anchor ancla;
+        private double[] p;
         double[] n = {0, 1, 0};  // inclinación de la superficie donde quedó
         Trackable quien;         // plano detectado al que pertenece, si lo hay
         Fijo(Anchor a, double[] p) { ancla = a; this.p = p; }
         double[] donde() { if (ancla == null) return p; Pose q = ancla.getPose(); return Geo.v(q.tx(), q.ty(), q.tz()); }
-        void soltar() { if (ancla != null) ancla.detach(); }
+        void soltar() { if (ancla != null) ancla.detach(); ancla = null; }
+        void mover(Anchor a, double[] q) { soltar(); ancla = a; p = q; }
+
+        // para corregirlo con las imágenes que llegan después; ver Rastro
+        Toma toma;               // imagen en la que se fijó; null si no está sobre algo que se vea
+        double[] enToma;         // dónde estaba, respecto de esa cámara: derecha, abajo, adelante
+        double margen0, menos, mas, base;
+        final Rastro.Juez juez = new Rastro.Juez();
     }
     private final List<Fijo> anclas = new ArrayList<>();
     private final List<Double> margenes = new ArrayList<>();
@@ -149,6 +159,9 @@ final class Motor implements GLSurfaceView.Renderer {
             activa = false;
             ordenes.clear();
             vaciar();
+            for (Toma t : tomas) t.soltar();
+            tomas.clear();
+            corrigiendo = false;
             if (sesion != null) { sesion.pause(); sesion.close(); sesion = null; }
         }
     }
@@ -197,8 +210,9 @@ final class Motor implements GLSurfaceView.Renderer {
             if (cerrada) { cerrada = false; return; }
             int i = anclas.size() - 1;
             modoPlano = Relieve.AUTO;
+            sellada = false;
             if (i < 0) return;
-            anclas.remove(i).soltar();
+            olvidar(anclas.remove(i));
             margenes.remove(i);
         });
     }
@@ -216,8 +230,9 @@ final class Motor implements GLSurfaceView.Renderer {
     }
 
     private void vaciar() {
-        for (Fijo a : anclas) a.soltar();
+        for (Fijo a : anclas) olvidar(a);
         anclas.clear();
+        sellada = false;
         margenes.clear();
         cerrada = false;
         congelada = null;
@@ -270,12 +285,14 @@ final class Motor implements GLSurfaceView.Renderer {
         if (anclas.isEmpty()) normal = a.n;
         anclas.add(a);
         margenes.add(margenMira());
+        prepararCorreccion(a);
         soltarIman();
         pulso.limpiar();
         JSONObject j = new JSONObject();
         poner(j, "k", anclas.size());
         oyente.evento("fijado", j);
         if (anclas.size() >= Geo.maximo(figura)) completar();
+        corregir();
     }
 
     private Fijo anclar(double[] p) {
@@ -302,6 +319,235 @@ final class Motor implements GLSurfaceView.Renderer {
         JSONObject j = medida();
         Log.i("ReglaAR", "MEDIDA " + j);
         oyente.evento("completa", j);
+    }
+
+    /* ---------- Corrección de los puntos fijados ---------- */
+
+    /** Imagen de la cámara con un ancla en el lugar desde donde se tomó, para que su posición se corrija junto con el mapa. */
+    private static final class Toma {
+        final Rastro.Vista imagen;
+        final Anchor ancla;
+        int usos; // puntos que se fijaron en ella
+        Toma(Rastro.Vista imagen, Anchor ancla) { this.imagen = imagen; this.ancla = ancla; }
+        Rastro.Vista ahora() {
+            if (ancla == null || ancla.getTrackingState() != TrackingState.TRACKING) return imagen;
+            return Motor.enPose(imagen, ancla.getPose());
+        }
+        void soltar() { if (ancla != null) ancla.detach(); }
+    }
+    private static final int TOMAS = 14;
+    private final ArrayDeque<Toma> tomas = new ArrayDeque<>();
+    private final ExecutorService taller = Executors.newSingleThreadExecutor();
+    private boolean corrigiendo, sellada; // sellada: la medida ya tiene foto o se está guardando y no debe cambiar
+    private int tomaFb, tomaTx, tomaAlto;  // donde se dibuja la cámara para leerla
+    private ByteBuffer tomaPx;
+    private byte[] tomaBytes;
+    private Frame cuadroActual;
+    private Pose poseAntes;
+    private long instanteAntes, simDesde;
+    private double[] simAntes;
+
+    /** c: posición de la cámara según la pantalla, con X a la derecha, Y hacia arriba y -Z hacia adelante. Las filas de la imagen crecen hacia arriba. */
+    private static Rastro.Vista enPose(Rastro.Vista v, Pose c) {
+        float[] x = c.getXAxis(), y = c.getYAxis(), z = c.getZAxis();
+        return v.en(centro(c), Geo.v(x[0], x[1], x[2]), Geo.v(y[0], y[1], y[2]), Geo.v(-z[0], -z[1], -z[2]));
+    }
+
+    /** Guarda una imagen cada pocos centímetros de camino. Con el celular muy rápido la imagen sale torcida y no sirve. */
+    private void mirarCamino(Frame f, double[] sim) {
+        cuadroActual = f;
+        double z = mira == null ? 1 : Math.max(0.3, lejos), prisa = 0;
+        long t = f.getTimestamp();
+        if (sim != null) { // en el emulador la cámara tarda en llegar a la pose dictada
+            if (sim != simAntes) { simAntes = sim; simDesde = SystemClock.elapsedRealtime(); }
+            if (SystemClock.elapsedRealtime() - simDesde < 2200) return;
+        } else {
+            Pose c = f.getCamera().getDisplayOrientedPose();
+            if (poseAntes != null && t > instanteAntes) {
+                double dt = (t - instanteAntes) / 1e9;
+                prisa = (giro(poseAntes, c) + Geo.dist(centro(poseAntes), centro(c)) / z) / dt;
+            }
+            poseAntes = c;
+            instanteAntes = t;
+        }
+        double[] o = ojoDeCamara();
+        double camino = 1e9;
+        double[] ade = adelante();
+        for (Toma a : tomas) {
+            Rastro.Vista v = a.ahora();
+            camino = Math.min(camino, Geo.dist(v.o, o) / z + 0.35 * Math.acos(Math.max(-1, Math.min(1, Geo.punto(v.ade, ade)))));
+        }
+        if (camino < 0.03 || prisa > (camino > 0.1 ? 1.2 : 0.55)) return;
+        tomar(f, sim);
+        corregir();
+    }
+    private static double[] centro(Pose p) { return Geo.v(p.tx(), p.ty(), p.tz()); }
+    private static double giro(Pose a, Pose b) { double w = Math.abs(a.inverse().compose(b).qw()); return 2 * Math.acos(Math.min(1, w)); }
+    /** Posición de la cámara que usa el dibujo de este cuadro. */
+    private double[] ojoDeCamara() {
+        double x = vista[12], y = vista[13], z = vista[14];
+        return Geo.v(-(vista[0] * x + vista[1] * y + vista[2] * z), -(vista[4] * x + vista[5] * y + vista[6] * z), -(vista[8] * x + vista[9] * y + vista[10] * z));
+    }
+
+    private static final int TOMA_ANCHO = 640;
+
+    /**
+     * Lee lo que la cámara muestra en el visor, con la misma posición y perspectiva con que se dibujan las líneas: si la
+     * corrección calza en la imagen, el punto se ve en su sitio. No pide la imagen a ARCore porque esa vía congela la cámara en el emulador.
+     */
+    private Toma tomar(Frame f, double[] sim) {
+        int w = TOMA_ANCHO, h = Math.round(w * (alto / (float) ancho));
+        if (tomaFb == 0 || tomaAlto != h) {
+            int[] n = new int[1];
+            if (tomaFb == 0) {
+                GLES20.glGenFramebuffers(1, n, 0); tomaFb = n[0];
+                GLES20.glGenTextures(1, n, 0); tomaTx = n[0];
+            }
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tomaTx);
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, tomaFb);
+            GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, tomaTx, 0);
+            tomaAlto = h;
+            tomaPx = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder());
+            tomaBytes = new byte[w * h * 4];
+        }
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, tomaFb);
+        GLES20.glViewport(0, 0, w, h);
+        fondo.dibujarRecorte(0, 0, 1, 1);
+        tomaPx.position(0);
+        GLES20.glReadPixels(0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, tomaPx);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+        GLES20.glViewport(0, 0, ancho, alto);
+        tomaPx.position(0);
+        tomaPx.get(tomaBytes);
+        byte[] y = new byte[w * h];
+        for (int i = 0, k = 0; i < y.length; i++, k += 4) y[i] = (byte) ((77 * (tomaBytes[k] & 255) + 150 * (tomaBytes[k + 1] & 255) + 29 * (tomaBytes[k + 2] & 255)) >> 8);
+
+        Rastro.Vista v = new Rastro.Vista(y, w, h, proy[0] * w / 2, proy[5] * h / 2, (1 - proy[8]) * w / 2 - 0.5, (1 - proy[9]) * h / 2 - 0.5)
+                .en(ojoDeCamara(), Geo.v(vista[0], vista[4], vista[8]), Geo.v(vista[1], vista[5], vista[9]), adelante());
+        Anchor a = null;
+        if (sim == null) try { a = sesion.createAnchor(f.getCamera().getDisplayOrientedPose()); } catch (RuntimeException e) { Log.w("ReglaAR", "ancla de imagen", e); }
+        Toma t = new Toma(v, a);
+        tomas.addLast(t);
+        if (tomas.size() > TOMAS) { Toma vieja = tomas.removeFirst(); if (vieja.usos == 0) vieja.soltar(); }
+        return t;
+    }
+
+    private void olvidar(Fijo a) {
+        a.soltar();
+        if (a.toma != null && --a.toma.usos == 0 && !tomas.contains(a.toma)) a.toma.soltar();
+        a.toma = null;
+    }
+
+    /** Anota en qué imagen se fijó el punto. No se corrige lo que no está sobre algo visible: la plomada o un plano prolongado en el aire. */
+    private void prepararCorreccion(Fijo a) {
+        if (mira == null || elegida == null || elegida.mira == null || Geo.dist(elegida.mira.p, mira.p) > 1e-6) return;
+        boolean bordeDelPlano = elegida.mismo && pegado != null;
+        if (elegida.mismo && !bordeDelPlano || simulada != null && SystemClock.elapsedRealtime() - simDesde < 2200) return;
+        Toma t = tomar(cuadroActual, simulada);
+        Rastro.Vista v = t.imagen;
+        double[] d = Geo.resta(a.donde(), v.o);
+        a.enToma = Geo.v(Geo.punto(d, v.der), Geo.punto(d, v.aba), Geo.punto(d, v.ade));
+        a.margen0 = 0.004 + lejos * (mira.tipo.equals("plano") ? 0.01 : mira.tipo.equals("prolongado") ? 0.03 : 0.05);
+        a.menos = bordeDelPlano ? 0.08 : pegado != null ? 0.6 : 0.3; // en un borde, el punto pudo caer en lo que se ve detrás
+        a.mas = bordeDelPlano ? 0.08 : 0.35;
+        a.juez.borde = pegado != null;
+        a.toma = t;
+        t.usos++;
+    }
+
+    private static final class Trabajo {
+        Fijo punto;
+        Rastro.Vista ref;
+        List<Rastro.Vista> otras;
+        double[] p, n;
+        Rastro.Ajuste ajuste;
+    }
+
+    /** Recalcula en otro hilo los puntos que tienen imágenes desde más lejos que la última vez. */
+    private void corregir() {
+        if (corrigiendo || sellada) return;
+        List<Trabajo> l = new ArrayList<>();
+        for (Fijo a : anclas) {
+            if (a.toma == null) continue;
+            Trabajo t = new Trabajo();
+            t.punto = a;
+            t.ref = a.toma.ahora();
+            t.p = Geo.suma(t.ref.o, Geo.suma(Geo.por(t.ref.der, a.enToma[0]), Geo.suma(Geo.por(t.ref.aba, a.enToma[1]), Geo.por(t.ref.ade, a.enToma[2]))));
+            t.n = a.n;
+            t.otras = new ArrayList<>();
+            double base = 0;
+            boolean nueva = false;
+            for (Toma x : tomas) {
+                Rastro.Vista v = x == a.toma ? null : x.ahora();
+                if (v == null || !v.ve(t.p, Rastro.ORILLA)) continue;
+                t.otras.add(v);
+                base = Math.max(base, Rastro.base(t.ref, v, t.p));
+                nueva |= x == tomas.peekLast();
+            }
+            // la última imagen tiene que aportar algo, salvo en el punto recién fijado
+            if (base >= Rastro.BASE && base >= a.base * 0.9 && (nueva || a.toma == tomas.peekLast())) l.add(t);
+        }
+        if (l.isEmpty()) return;
+        corrigiendo = true;
+        taller.execute(() -> {
+            for (Trabajo t : l) try { t.ajuste = Rastro.ajustar(t.ref, t.otras, t.p, t.n, t.punto.menos, t.punto.mas); } catch (RuntimeException x) { Log.w("ReglaAR", "ajuste", x); }
+            ordenes.add(() -> {
+                corrigiendo = false;
+                for (Trabajo t : l) if (t.ajuste != null) aplicar(t);
+            });
+        });
+    }
+
+    private void aplicar(Trabajo t) {
+        Fijo a = t.punto;
+        Rastro.Ajuste j = t.ajuste;
+        int i = anclas.indexOf(a);
+        if (i < 0 || sellada || j.base < a.base * 0.9) return;
+        Rastro.Ajuste q = a.juez.oir(t.p, a.margen0, t.ref, t.otras, j);
+        if (q == null) return;
+        double corre = Geo.dist(q.p, a.donde()), d = Geo.dist(a.toma.ahora().o, q.p);
+        a.base = Math.max(a.base, j.base);
+        margenes.set(i, Math.sqrt(0.003 * 0.003 + 4 * q.sigma * q.sigma + 0.003 * 0.003 * d * d));
+        if (corre > 0.001) {
+            Anchor nueva = null;
+            if (simulada == null) try { nueva = sesion.createAnchor(Pose.makeTranslation((float) q.p[0], (float) q.p[1], (float) q.p[2])); } catch (RuntimeException e) { return; }
+            a.mover(nueva, q.p);
+        }
+        JSONObject o = new JSONObject();
+        poner(o, "i", i);
+        poner(o, "corre", corre);
+        poner(o, "base", j.base);
+        poner(o, "parecido", j.parecido);
+        if (ligero) poner(o, "p", new JSONArray(Arrays.asList(q.p[0], q.p[1], q.p[2])));
+        Log.i("ReglaAR", "CORRIGE " + o);
+        oyente.evento("corrige", o);
+        if (congelada != null) {
+            congelada = Geo.resolver(figura, puntos(), normal, cerrada);
+            margenFinal = margen(congelada, 0);
+            JSONObject m = medida();
+            poner(m, "afinada", true);
+            oyente.evento("completa", m);
+        }
+    }
+
+    /** Separación entre donde está la cámara y donde tomó las imágenes que ven la mira: sin ella la distancia es una suposición. */
+    private double paralaje() {
+        if (mira == null) return 1;
+        double[] o = ojoDeCamara(), a = Geo.unidad(Geo.resta(o, mira.p));
+        double m = 0;
+        for (Toma t : tomas) {
+            Rastro.Vista v = t.ahora();
+            if (!v.ve(mira.p, 0)) continue;
+            double c = Geo.punto(a, Geo.unidad(Geo.resta(v.o, mira.p)));
+            m = Math.max(m, Math.sqrt(Math.max(0, 1 - c * c)));
+        }
+        return m;
     }
 
     /** Margen del total. extra = margen del punto que aún se está apuntando. */
@@ -348,6 +594,7 @@ final class Motor implements GLSurfaceView.Renderer {
     /* ---------- GL ---------- */
 
     @Override public void onSurfaceCreated(GL10 x, EGLConfig c) {
+        tomaFb = 0; // el contexto anterior ya no existe
         GLES20.glClearColor(0, 0, 0, 1);
         fondo.crear();
         lienzo.crear();
@@ -404,7 +651,8 @@ final class Motor implements GLSurfaceView.Renderer {
                 lejos = Geo.dist(rayo.o, mira.p);
                 if (!mira.cierra && nuevo) pulso.agregar(mira.p, lejos);
             } else pulso.limpiar();
-        } else { soltarIman(); pulso.limpiar(); }
+            mirarCamino(f, sim);
+        } else { soltarIman(); pulso.limpiar(); poseAntes = null; }
         fondo.dibujar(false);
 
         for (Runnable r; (r = ordenes.poll()) != null; ) r.run();
@@ -704,6 +952,7 @@ final class Motor implements GLSurfaceView.Renderer {
     }
 
     private void sacarFoto() {
+        if (congelada != null) sellada = true; // la cifra de la foto y la guardada son la misma
         int w = Math.max(1080, Math.min(1440, ancho)), h = Math.round(w * (alto / (float) ancho));
         int[] fb = new int[1], tx = new int[1];
         GLES20.glGenTextures(1, tx, 0);
@@ -761,6 +1010,7 @@ final class Motor implements GLSurfaceView.Renderer {
         poner(j, "seg", (t - inicio) / 1000);
         poner(j, "completa", congelada != null);
         poner(j, "linterna", linterna);
+        if (congelada == null && anclas.isEmpty()) poner(j, "paralaje", paralaje());
         poner(j, "apunta", mira != null);
         if (mira != null) {
             poner(j, "tipo", mira.tipo);

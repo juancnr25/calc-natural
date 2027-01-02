@@ -11,7 +11,8 @@ SALIDA = 'salida'
 os.makedirs(SALIDA, exist_ok=True)
 PAQ = 'pe.jc.regla'
 INC = -38.0
-PISO = float(os.environ.get('PISO', '-0.99'))  # altura del piso de la escena respecto al punto de partida
+PISO = float(os.environ.get('PISO', '-0.975'))  # altura del piso de la escena respecto al punto de partida, según las correcciones
+FALLAS = []
 
 
 def adb(*a):
@@ -51,8 +52,8 @@ class Web:
                     t = json.load(urllib.request.urlopen('http://localhost:9333/json', timeout=5))
                     self.ws = websocket.create_connection(t[0]['webSocketDebuggerUrl'], suppress_origin=True, timeout=60)
                     self.n = 0
-                    self('''window.__E={};window.__M=null;window.__A=[];const o=Regla.nativo.bind(Regla);
-                            Regla.nativo=(t,d)=>{if(t==='estado')__E=d;if(t==='completa')__M=d;if(t==='aviso')__A.push(d.codigo);return o(t,d)};1''')
+                    self('''window.__E={};window.__M=null;window.__A=[];window.__C=[];const o=Regla.nativo.bind(Regla);
+                            Regla.nativo=(t,d)=>{if(t==='estado')__E=d;if(t==='completa')__M=d;if(t==='aviso')__A.push(d.codigo);if(t==='corrige')__C.push(d);return o(t,d)};1''')
                     return
                 except Exception as e:
                     print('depurador:', e)
@@ -68,6 +69,24 @@ class Web:
                 if 'exceptionDetails' in r['result']:
                     raise RuntimeError(json.dumps(r['result']['exceptionDetails'])[:400])
                 return r['result']['result'].get('value')
+
+
+def despejar():
+    """Cierra el cartel "… isn't responding" del lanzador del emulador: tapa la app y se queda con las teclas."""
+    for _ in range(3):
+        v = adb('shell', 'dumpsys', 'window', 'windows')
+        if 'Application Not Responding' not in v and 'Application Error' not in v:
+            return
+        print('  cartel del sistema: se cierra', flush=True)
+        adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml')
+        x = adb('shell', 'cat', '/sdcard/ui.xml')
+        m = re.search(r'text="(?:Wait|Close app)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+        if m:
+            a, b, c, d = map(int, m.groups())
+            adb('shell', 'input', 'tap', str((a + c) // 2), str((b + d) // 2))
+        else:
+            adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.CLOSE_SYSTEM_DIALOGS')
+        time.sleep(1.5)
 
 
 def esperar(f, seg, paso=0.3):
@@ -151,12 +170,56 @@ def probar_bordes(w, pose):
         print(f'{n}:', e.get('p'), 'mismo', e.get('mismo'), 'detrás', e.get('detras'), 'aviso:', repr(t), flush=True)
     bien = m and abs(m['total'] - 0.704) < 0.02 and abs(m['desnivel']) < 0.01 and all(abs(y - z) < 0.01 for y, z in ((r[0][1], alto), (sigue['p'][1], alto), (piso['p'][1], PISO), (vuelve['p'][1], alto)))
     print('bordes:', 'BIEN' if bien else 'MAL', flush=True)
+    if not bien:
+        FALLAS.append('bordes')
     w('AndroidRegla.simularMesa(0,0,0,0,-99)')
+    w("document.querySelector('#deshacer').click()")
+
+
+def probar_correccion(w):
+    """Fija la esquina de la alfombra creyendo que el piso está 12 % más abajo (y después, más arriba) de donde está, como
+    cuando la profundidad falla. Al mover la cámara el punto debe volver solo a su lugar."""
+    # el emulador mece la cámara cerca de 1 cm sin avisarle a la app; un celular real informa su posición con cada imagen
+    emu.setPhysicalModel(pb.PhysicalModelValue(target=pb.PhysicalModelValue.AMBIENT_MOTION, value=pb.ParameterValue(data=[0])))
+    x0, z0 = ESQUINA
+    w("document.querySelector('#iman').click()")  # encendido: la esquina da un punto conocido
+    res = []
+    for falso in (PISO * 1.12, PISO * 0.88):
+        w("__M=null;document.querySelector('#cambiar').click();document.querySelector('#tablero2 [data-figura=nivel]').click()")
+        w("document.querySelector('#cambiar').click();document.querySelector('#tablero2 [data-figura=distancia]').click()")
+        w('__C=[];1')
+        def ir(x, z):
+            emu.setPhysicalModel(pb.PhysicalModelValue(target=pb.PhysicalModelValue.POSITION, value=pb.ParameterValue(data=[x, 0, z])))
+            emu.setPhysicalModel(pb.PhysicalModelValue(target=pb.PhysicalModelValue.ROTATION, value=pb.ParameterValue(data=[INC, 0, 0])))
+            w(f'AndroidRegla.simular({x},0,{z},{INC},{falso})')
+            time.sleep(3.6)
+        ir(x0, z0)
+        esperar(lambda: (w('__E') or {}).get('firme', 0) > 0.9, 10)
+        antes = (w('__E') or {}).get('p')
+        w("document.querySelector('#fijar').click()")
+        time.sleep(0.6)
+        captura(f'corrige-{len(res)}-a')
+        for dx in (-0.05, -0.1, -0.15, -0.2, -0.25, -0.3, -0.35):
+            ir(x0 + dx, z0 + 0.1)
+        captura(f'corrige-{len(res)}-b')
+        c = w('__C') or []
+        for k in c:
+            print('  corrige', json.dumps(k), flush=True)
+        fin = c[-1]['p'] if c else None
+        res.append((antes, fin))
+        print(f'piso creído en {falso:.3f}: punto en {antes} → {fin}', flush=True)
+    bien = all(f for _, f in res) and math.dist(res[0][1], res[1][1]) < 0.045  # a 1.7 m de la cámara
+    sep = lambda i: math.dist(res[0][i], res[1][i]) * 1000 if res[0][i] and res[1][i] else float('nan')
+    print(f"corrección: {'BIEN' if bien else 'MAL'}; los dos puntos estaban a {sep(0):.0f} mm entre sí y quedaron a {sep(1):.0f} mm", flush=True)
+    if not bien:
+        FALLAS.append('corrección')
+    w("document.querySelector('#iman').click()")
     w("document.querySelector('#deshacer').click()")
 
 
 def probar_informe(w):
     """Crea un informe desde la pantalla: clave falsa contra el servidor real de Groq, armado sin IA, PDF y Word."""
+    despejar()
     w("document.querySelector('#crear-informe').click()")
     time.sleep(1)
     w("document.querySelector('.elegir input').click()")
@@ -211,6 +274,7 @@ def main():
     print(adb('install', '-r', '-g', 'arcore.apk'), adb('install', '-r', '-g', 'regla-android/app/build/outputs/apk/debug/app-debug.apk'))
     adb('shell', 'settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1')
     adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')  # el lanzador del emulador a veces se cuelga y su aviso tapa la app
+    adb('logcat', '-G', '16M')
     adb('logcat', '-c')
     adb('shell', 'am', 'start', '-n', f'{PAQ}/.MainActivity', '--ez', 'ligero', 'true')
     time.sleep(7)
@@ -236,6 +300,7 @@ def main():
     def fijar(con):
         firme = esperar(lambda: (w('__E') or {}).get('firme', 0) > 0.9, 10)
         k = w('__E.k||0')
+        despejar()
         if con == 'volumen':
             adb('shell', 'input', 'keyevent', '25')
         else:
@@ -267,6 +332,7 @@ def main():
 
     probar_iman(w, pose)
     w("document.querySelector('#iman').click()")  # las medidas que siguen comparan la pose dictada, sin ayudas
+    probar_correccion(w)
     probar_bordes(w, pose)
     medir('distancia', [(-0.5, 0, 0, INC), (0.5, 0, 0, INC)], 'distancia-1m', 1.0)
     pose(0, 0, 0.7, INC)
@@ -307,6 +373,7 @@ def main():
     esperar(lambda: w("!document.querySelector('#h-guardar').hidden"), 10)
     time.sleep(0.6)
     captura('guardar')
+    despejar()
     r = json.loads(w("(()=>{const b=document.querySelector('#g-nombre').getBoundingClientRect();return JSON.stringify([(b.x+b.width/2)*devicePixelRatio,(b.y+b.height/2)*devicePixelRatio])})()"))
     adb('shell', 'input', 'tap', str(int(r[0])), str(int(r[1])))
     esperar(lambda: 'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'), 20, 1)
@@ -349,6 +416,9 @@ def main():
         for n, real, med, mar in filas:
             f.write(f'{n}: sin medida\n' if med is None else f'{n}: real {real:.4f}, medida {med:.4f}, error {(med / real - 1) * 100:+.2f} %, margen anunciado {mar:.3f}\n')
     print(open(f'{SALIDA}/resultado.txt').read())
+    for n, real, med, _ in filas:  # en las figuras con área el error de los lados se duplica
+        if med is None or abs(med / real - 1) > (0.08 if n.startswith(('poligono', 'rombo', 'rectangulo')) else 0.04):
+            FALLAS.append(n)
 
 
 try:
@@ -357,3 +427,8 @@ finally:
     captura('99-final')
     with open(f'{SALIDA}/logcat.txt', 'w') as f:
         f.write(adb('logcat', '-d', '-v', 'time')[-500000:])
+    with open(f'{SALIDA}/regla.txt', 'w') as f:
+        f.write(adb('logcat', '-d', '-v', 'time', '-s', 'ReglaAR:V', 'AndroidRuntime:E'))
+
+if FALLAS:
+    raise SystemExit('No pasó: ' + ', '.join(FALLAS))
