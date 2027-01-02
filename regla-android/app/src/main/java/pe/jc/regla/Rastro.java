@@ -43,6 +43,7 @@ final class Rastro {
         double sigma;    // metros a lo largo de la dirección de la mira
         double parecido; // 0 a 1
         double base;     // separación útil entre imágenes, como fracción de la distancia
+        boolean firme;   // todas las ventanas dicen lo mismo, o sale igual suponiendo la superficie detectada que una de frente
     }
 
     private static final int M = 11, LADO = 2 * M + 1, V = 6;  // zona de 23 x 23 píxeles, ventanas de 13 x 13
@@ -79,13 +80,14 @@ final class Rastro {
 
         float[] modelo = new float[LADO * LADO];
         for (int j = -M; j <= M; j++) for (int i = -M; i <= M; i++) modelo[(j + M) * LADO + i + M] = ref.gris(c[0] + i, c[1] + j);
-        Ajuste mejor = null;
+        Ajuste mejor = null, otro = null;
         for (double[] plano : new double[][]{n, ref.ade}) { // la superficie detectada y, por si esa inclinación no es la buena, una de frente
             Ajuste a = buscar(ref, otras, c, d0, plano, modelo, qa, qb, tramo);
-            if (a != null && (mejor == null || a.parecido > mejor.parecido + 0.02)) mejor = a;
+            if (a != null && (mejor == null || a.parecido > mejor.parecido + 0.02)) { otro = mejor; mejor = a; } else otro = a;
         }
         if (mejor != null) {
             mejor.base = base;
+            mejor.firme |= otro != null && Geo.dist(otro.p, mejor.p) < 0.03 * Geo.dist(ref.o, mejor.p);
             // el rastreo ubica cada imagen con unos 2 mm y 1 milésima de radián de error: con poca separación pesa mucho
             double d = Geo.dist(ref.o, mejor.p);
             mejor.sigma = Math.hypot(mejor.sigma, Math.hypot(0.002, 0.001 * d) / base / Math.sqrt(Math.min(4, otras.size())));
@@ -95,10 +97,11 @@ final class Rastro {
 
     /**
      * Decide qué hacer con los cálculos de un punto a medida que llegan. Si calzan con la posición de partida, las junta por
-     * sus márgenes. Si la contradicen, pide pruebas: tres lugares distintos y cálculos seguidos que coincidan, porque con pocas
-     * vistas las tablas de un piso se confunden entre sí y se echaría a perder un punto bien puesto.
+     * sus márgenes. Si la contradicen, pide pruebas: varios lugares o cálculos seguidos que lo confirmen y, en un borde, que no dependa
+     * de la inclinación supuesta. Con pocas vistas las tablas de un piso se confunden entre sí y se echaría a perder un punto bien puesto.
      */
     static final class Juez {
+        boolean borde; // el punto se fijó en un borde: unas ventanas ven el objeto y otras el fondo, y hay más formas de confundirse
         private Ajuste previo;
         private int van;
 
@@ -112,7 +115,8 @@ final class Rastro {
             r.parecido = a.parecido;
             r.base = a.base;
             if (d * d > 9 * (vp + va)) {
-                if (a.base < 0.07 || van < (d > 0.2 * lejos ? 3 : 2) || lugares(ref, vistas, a.p) < 3) return null;
+                int l = lugares(ref, vistas, a.p), falta = d > 0.2 * lejos ? 3 : 2;
+                if (!a.firme && (borde || falta == 3) || a.base < 0.07 || l < 3 || van < falta && l < 3 + falta) return null;
                 r.p = a.p;
                 r.sigma = s;
             } else {
@@ -218,13 +222,15 @@ final class Rastro {
         double q1 = 0;
         for (double[] x : picos) if (x[2] > tope - 0.17) q1 = Math.max(q1, x[0]);
         double sp = 0, sq = 0, sn = 0;
-        for (double[] x : picos) if (x[2] > tope - 0.17 && (q1 - x[0]) * px < 1.5) { double peso = 1 / (x[1] * x[1]); sp += peso; sq += peso * x[0]; sn = Math.max(sn, x[2]); }
+        int juntas = 0;
+        for (double[] x : picos) if (x[2] > tope - 0.17 && (q1 - x[0]) * px < 1.5) { double peso = 1 / (x[1] * x[1]); sp += peso; sq += peso * x[0]; sn = Math.max(sn, x[2]); juntas++; }
         if (sp == 0) return null;
         Ajuste a = new Ajuste();
         double q = sq / sp;
         a.p = Geo.suma(ref.o, Geo.por(d0, 1 / q));
         a.sigma = Math.sqrt(1 / sp) / q / q * Geo.largo(d0);
         a.parecido = sn;
+        a.firme = juntas > 1 && juntas == picos.size();
         return a;
     }
 

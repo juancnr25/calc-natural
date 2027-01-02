@@ -135,6 +135,7 @@ public class RastroTest {
         Rastro.Vista ref = foto(e, o, punto, 0, punto, azar, 0, 0);
         double[] ini = Geo.suma(o, Geo.por(Geo.resta(punto, o), 1 + falla)), va = ini;
         Rastro.Juez juez = new Rastro.Juez();
+        juez.borde = punto[1] > 0;
         List<Rastro.Vista> vs = new ArrayList<>();
         for (double c : camino) {
             double x = c * lado;

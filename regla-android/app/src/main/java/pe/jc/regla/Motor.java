@@ -469,6 +469,7 @@ final class Motor implements GLSurfaceView.Renderer {
         a.margen0 = 0.004 + lejos * (mira.tipo.equals("plano") ? 0.01 : mira.tipo.equals("prolongado") ? 0.03 : 0.05);
         a.menos = bordeDelPlano ? 0.08 : pegado != null ? 0.6 : 0.3; // en un borde, el punto pudo caer en lo que se ve detrás
         a.mas = bordeDelPlano ? 0.08 : 0.35;
+        a.juez.borde = pegado != null;
         a.toma = t;
         t.usos++;
     }

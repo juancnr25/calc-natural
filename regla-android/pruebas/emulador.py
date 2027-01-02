@@ -179,6 +179,8 @@ def probar_bordes(w, pose):
 def probar_correccion(w):
     """Fija la esquina de la alfombra creyendo que el piso está 12 % más abajo (y después, más arriba) de donde está, como
     cuando la profundidad falla. Al mover la cámara el punto debe volver solo a su lugar."""
+    # el emulador mece la cámara cerca de 1 cm sin avisarle a la app; un celular real informa su posición con cada imagen
+    emu.setPhysicalModel(pb.PhysicalModelValue(target=pb.PhysicalModelValue.AMBIENT_MOTION, value=pb.ParameterValue(data=[0])))
     x0, z0 = ESQUINA
     w("document.querySelector('#iman').click()")  # encendido: la esquina da un punto conocido
     res = []
@@ -331,11 +333,9 @@ def main():
     probar_iman(w, pose)
     w("document.querySelector('#iman').click()")  # las medidas que siguen comparan la pose dictada, sin ayudas
     adb('shell', 'run-as', PAQ, 'rm', '-rf', 'files/tomas')
-    for _ in range(3):
-        probar_correccion(w)
+    probar_correccion(w)
     with open(f'{SALIDA}/tomas.tar', 'wb') as f:
         f.write(subprocess.run(['adb', 'exec-out', 'run-as', PAQ, 'tar', 'c', 'files/tomas'], capture_output=True).stdout)
-    raise SystemExit('TEMPORAL')
     probar_bordes(w, pose)
     medir('distancia', [(-0.5, 0, 0, INC), (0.5, 0, 0, INC)], 'distancia-1m', 1.0)
     pose(0, 0, 0.7, INC)
