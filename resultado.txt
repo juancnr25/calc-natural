@@ -1,0 +1,8 @@
+distancia-1m: real 1.0000, medida 1.0000, error +0.00 %, margen anunciado 0.021
+distancia-diagonal: real 1.0000, medida 0.9905, error -0.95 %, margen anunciado 0.026
+altura-a: real 0.9750, medida 0.9665, error -0.87 %, margen anunciado 0.022
+altura-b: real 1.3950, medida 1.3846, error -0.75 %, margen anunciado 0.024
+poligono-L: real 0.3900, medida 0.3891, error -0.23 %, margen anunciado 0.061
+rombo-60cm: real 0.3118, medida 0.3094, error -0.77 %, margen anunciado 0.034
+rectangulo-80x50: real 0.4000, medida 0.3908, error -2.30 %, margen anunciado 0.041
+rectangulo-otra-vez: real 0.4000, medida 0.3927, error -1.82 %, margen anunciado 0.055
