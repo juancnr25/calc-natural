@@ -434,10 +434,23 @@ final class Motor implements GLSurfaceView.Renderer {
         if (sim == null) try { a = sesion.createAnchor(f.getCamera().getDisplayOrientedPose()); } catch (RuntimeException e) { Log.w("ReglaAR", "ancla de imagen", e); }
         Toma t = new Toma(v, a);
         tomas.addLast(t);
+        if (ligero) volcar(v);
         if (tomas.size() > TOMAS) { Toma vieja = tomas.removeFirst(); if (vieja.usos == 0) vieja.soltar(); }
         return t;
     }
 
+    private int volcadas; // TEMPORAL
+    private void volcar(Rastro.Vista v) {
+        try {
+            java.io.File d = new java.io.File(actividad.getFilesDir(), "tomas");
+            d.mkdirs();
+            JSONObject j = new JSONObject();
+            poner(j, "w", v.w); poner(j, "h", v.h); poner(j, "f", new JSONArray(Arrays.asList(v.fx, v.fy, v.cx, v.cy)));
+            for (Object[] x : new Object[][]{{"o", v.o}, {"der", v.der}, {"aba", v.aba}, {"ade", v.ade}}) { double[] q = (double[]) x[1]; poner(j, (String) x[0], new JSONArray(Arrays.asList(q[0], q[1], q[2]))); }
+            poner(j, "t", SystemClock.elapsedRealtime()); poner(j, "desde", simDesde);
+            try (java.io.FileOutputStream o = new java.io.FileOutputStream(new java.io.File(d, String.format(java.util.Locale.US, "%04d.bin", volcadas++)))) { o.write((j + "\n").getBytes()); o.write(v.y); }
+        } catch (Exception e) { Log.w("ReglaAR", "volcar", e); }
+    }
     private void olvidar(Fijo a) {
         a.soltar();
         if (a.toma != null && --a.toma.usos == 0 && !tomas.contains(a.toma)) a.toma.soltar();
@@ -508,6 +521,7 @@ final class Motor implements GLSurfaceView.Renderer {
         Rastro.Ajuste j = t.ajuste;
         int i = anclas.indexOf(a);
         if (i < 0 || sellada || j.base < a.base * 0.9) return;
+        Log.i("ReglaAR", "AJUSTE i=" + i + " n=" + t.otras.size() + " tomas=" + volcadas + " base=" + j.base + " parecido=" + j.parecido + " sigma=" + j.sigma + " p=" + Arrays.toString(j.p) + " de=" + Arrays.toString(t.p) + " margen=" + a.margen0);
         Rastro.Ajuste q = a.juez.oir(t.p, a.margen0, t.ref, t.otras, j);
         if (q == null) return;
         double corre = Geo.dist(q.p, a.donde()), d = Geo.dist(a.toma.ahora().o, q.p);

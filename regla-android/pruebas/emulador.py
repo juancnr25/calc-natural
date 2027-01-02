@@ -330,7 +330,12 @@ def main():
 
     probar_iman(w, pose)
     w("document.querySelector('#iman').click()")  # las medidas que siguen comparan la pose dictada, sin ayudas
-    probar_correccion(w)
+    adb('shell', 'run-as', PAQ, 'rm', '-rf', 'files/tomas')
+    for _ in range(3):
+        probar_correccion(w)
+    with open(f'{SALIDA}/tomas.tar', 'wb') as f:
+        f.write(subprocess.run(['adb', 'exec-out', 'run-as', PAQ, 'tar', 'c', 'files/tomas'], capture_output=True).stdout)
+    raise SystemExit('TEMPORAL')
     probar_bordes(w, pose)
     medir('distancia', [(-0.5, 0, 0, INC), (0.5, 0, 0, INC)], 'distancia-1m', 1.0)
     pose(0, 0, 0.7, INC)
